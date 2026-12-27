@@ -2,6 +2,7 @@
 
 Suggestions are welcome as [issues](../../issues/new/choose), and so are pull requests. You do not need to be a programmer to suggest something.
 
+- Please open a pull request for every change; `main` only gets reviewed changes.
 - Run the tests before sending a change: `.venv/bin/python -m pytest -q tests`, `node --test tests/*.mjs` and `npx stylelint "web/*.css"`. They use a database of their own and ask no server for anything.
 - A rule that decides about a relay needs a test and a reason in [docs/how-it-decides.md](docs/how-it-decides.md), because people act on it.
 - A tip or firmware note in `content/` needs a source, its date and a quote, so that readers can check it.
