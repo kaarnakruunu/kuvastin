@@ -1,0 +1,14 @@
+# docker compose up -d --build      Settings: .env (copy .env.example first)
+services:
+  site:
+    build: .
+    restart: unless-stopped
+    ports: ["${LISTEN_HOST:-127.0.0.1}:${LISTEN_PORT:-8768}:8768"]
+    env_file:
+      - path: .env
+        required: false
+    volumes: ["data:/srv/app/data"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1200m
+volumes:
+  data:

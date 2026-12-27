@@ -1,0 +1,16 @@
+[Unit]
+Description=Kuvastin (MeshCore, data from CoreScope)
+After=network-online.target
+
+[Service]
+WorkingDirectory=@HERE@
+Environment=LISTEN_HOST=127.0.0.1 LISTEN_PORT=8768
+EnvironmentFile=-@HERE@/.env
+ExecStart=@HERE@/.venv/bin/uvicorn app.main:app --host ${LISTEN_HOST} --port ${LISTEN_PORT} --no-access-log
+Restart=always
+RestartSec=10
+MemoryMax=1200M
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

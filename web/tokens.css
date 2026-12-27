@@ -1,0 +1,56 @@
+/* Three tiers: primitive -> semantic. Pages use semantic names only. Light and dark are both chosen by hand, not flipped. */
+:root {
+  color-scheme: light dark;
+
+  /* primitives */
+  --p-white: #fff; --p-n50: #f9f9f9; --p-n100: #f1f1f0; --p-n200: #e7e7e7; --p-n300: #c2c2c2; --p-n500: #767676; --p-n600: #5c5c5c; --p-n900: #191919;
+  --p-d0: #0f0f0f; --p-d1: #191919; --p-d2: #242424; --p-d3: #303030; --p-d4: #474747; --p-d5: #8a8a8a; --p-d6: #ababab; --p-d9: #efefef;
+  --p-blue-100: #cce3fd; --p-blue-200: #9dc8f7; --p-blue-300: #6aabf1; --p-blue-400: #338ced; --p-blue-500: #2370cd; --p-blue-600: #1757ac; --p-blue-700: #0e3d7e;
+  --p-blue-ink: #1b64be; --p-blue-dim: #12305a;
+  --p-green: #006c10; --p-green-l: #53c556; --p-amber: #8a5a00; --p-amber-l: #fbb315; --p-red: #c02728; --p-red-l: #f27a7a; --p-orange: #e76624; --p-purple: #7b2fbf; --p-purple-l: #cf9cff; --p-moss: #8fb08a; --p-moss-d: #4a6b48;
+
+  /* semantic: colour */
+  --page: light-dark(var(--p-n50), var(--p-d0));
+  --surface: light-dark(var(--p-white), var(--p-d1));
+  --surface-quiet: light-dark(var(--p-n100), var(--p-d2));
+  --ink: light-dark(var(--p-n900), var(--p-d9));
+  --ink-quiet: light-dark(var(--p-n600), var(--p-d6));
+  --line: light-dark(var(--p-n200), var(--p-d3));
+  --line-strong: light-dark(var(--p-n500), var(--p-d5));
+  --link: light-dark(var(--p-blue-ink), var(--p-blue-300));
+  --action: light-dark(var(--p-blue-ink), var(--p-blue-300));
+  --on-action: light-dark(var(--p-white), var(--p-d0));
+  --series: light-dark(var(--p-blue-500), var(--p-blue-400));
+  --mark: var(--p-orange);
+  --own: light-dark(var(--p-purple), var(--p-purple-l));
+  --cover: light-dark(var(--p-moss), var(--p-moss-d));
+  --good: light-dark(var(--p-green), var(--p-green-l));
+  --warn: light-dark(var(--p-amber), var(--p-amber-l));
+  --bad: light-dark(var(--p-red), var(--p-red-l));
+  --neutral: light-dark(var(--p-n600), var(--p-d6));
+  --heat-1: light-dark(var(--p-blue-100), var(--p-blue-dim));
+  --heat-2: light-dark(var(--p-blue-200), var(--p-blue-600));
+  --heat-3: light-dark(var(--p-blue-400), var(--p-blue-500));
+  --heat-4: light-dark(var(--p-blue-500), var(--p-blue-300));
+  --heat-5: light-dark(var(--p-blue-700), var(--p-blue-100));
+
+  /* semantic: size */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
+  --hair: 1px; --thick: 2px; --radius: 6px; --round: 999px; --tap: 44px;
+  --t-small: 0.8125rem; --t-body: 1rem; --t-h3: 1.0625rem; --t-h2: 1.3125rem; --t-h1: 1.625rem; --t-verdict: 2.25rem;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
+  --measure: 68ch; --wide: 1120px; --map-tall: min(70vh, 640px); --map-short: 340px; --map-phone: 56vh;
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .spinner { animation-duration: 2.5s !important; animation-iteration-count: infinite !important; }
+}

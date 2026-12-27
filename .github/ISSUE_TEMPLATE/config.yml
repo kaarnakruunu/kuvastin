@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Help with MeshCore itself
+    url: https://github.com/meshcore-dev/MeshCore
+    about: Questions about the radios, the firmware and the app get better answers in the MeshCore community.

@@ -1,0 +1,521 @@
+{
+ "checked": "2026-12-23",
+ "latest": {
+  "repeater": {
+   "version": "1.19.0",
+   "date": "2026-12-03",
+   "url": "https://github.com/meshcore-dev/MeshCore/releases/tag/repeater-v1.19.0"
+  },
+  "companion": {
+   "version": "1.19.0",
+   "date": "2026-12-03",
+   "url": "https://github.com/meshcore-dev/MeshCore/releases/tag/companion-v1.19.0"
+  }
+ },
+ "releases": [
+  {
+   "version": "1.19.0",
+   "date": "2026-12-03",
+   "url": "https://blog.meshcore.io/2026/12/03/release-1-19-0",
+   "summary": "Read-only logins, safer logins and several crash and memory fixes.",
+   "changes": [
+    {
+     "kind": "new",
+     "for": "repeater",
+     "text": "You can set a read-only password with set ro.password.",
+     "why": "You can let others see battery and status without giving admin rights."
+    },
+    {
+     "kind": "new",
+     "for": "both",
+     "text": "Repeaters can push telemetry (battery and sensor readings), and telemetry subscriptions can follow GPS movement.",
+     "why": "Less need to poll a node by hand."
+    },
+    {
+     "kind": "new",
+     "for": "repeater",
+     "text": "New commands get/set loc replace the older gps advert command.",
+     "why": "Old notes and scripts that use the old command need updating."
+    },
+    {
+     "kind": "new",
+     "for": "companion",
+     "text": "Custom Bluetooth name from the command line, buzzer on/off command, joystick lock in the screen menu.",
+     "why": "Easier to tell your radio apart and to keep it quiet."
+    },
+    {
+     "kind": "fix",
+     "for": "repeater",
+     "text": "A new admin login no longer pushes out an existing admin when the client list is full of admins.",
+     "why": "Before, you could silently lose admin access."
+    },
+    {
+     "kind": "fix",
+     "for": "both",
+     "text": "Fixed a companion crash on a short channel message command and a memory overflow in command replies.",
+     "why": "Fewer unexplained restarts."
+    },
+    {
+     "kind": "changed",
+     "for": "both",
+     "text": "Packets without a CRC (a checksum that detects damage) are now dropped.",
+     "why": "Damaged packets are no longer passed on."
+    },
+    {
+     "kind": "changed",
+     "for": "both",
+     "text": "Coordinates stay hidden until GPS has a real position fix.",
+     "why": "Your node does not advertise a wrong place while GPS is still searching."
+    },
+    {
+     "kind": "watch",
+     "for": "both",
+     "text": "Single users report problems after this update: Heltec V4 (small screen) not starting, Bluetooth not connecting, and slow clocks on T-Echo.",
+     "why": "If the radio is hard to reach, wait or test on a spare first."
+    }
+   ]
+  },
+  {
+   "version": "1.18.0",
+   "date": "2026-10-15",
+   "url": "https://blog.meshcore.io/2026/10/15/release-1-18-0",
+   "summary": "Command line for companions, clock kept over restarts on ESP32, and new default loop protection on repeaters.",
+   "changes": [
+    {
+     "kind": "new",
+     "for": "companion",
+     "text": "Companions got a command line and a node discover screen.",
+     "why": "Some settings can now be changed from the app (MeshCore app 1.50.0 or newer)."
+    },
+    {
+     "kind": "new",
+     "for": "both",
+     "text": "WiFi plus Bluetooth builds for several ESP32 boards. USB connection is not included in them.",
+     "why": "If you connect by USB cable, do not pick the BLE+WiFi build."
+    },
+    {
+     "kind": "new",
+     "for": "repeater",
+     "text": "A Remote CLI permission lets another node manage the radio over the mesh.",
+     "why": "It can change radio settings and reboot the device, so give it only to people you trust."
+    },
+    {
+     "kind": "changed",
+     "for": "repeater",
+     "text": "Loop detection is now set to minimal by default.",
+     "why": "It drops packets that go round in circles."
+    },
+    {
+     "kind": "changed",
+     "for": "repeater",
+     "text": "A repeater with adverts turned off is no longer discoverable.",
+     "why": "It can look missing although it works."
+    },
+    {
+     "kind": "fix",
+     "for": "both",
+     "text": "System time is kept over a restart (the code change is for ESP32, not nRF52).",
+     "why": "Fewer clocks falling back to an old date."
+    },
+    {
+     "kind": "changed",
+     "for": "both",
+     "text": "Low-voltage boot lockout is off on most nRF52 boards, including RAK4631 and T114.",
+     "why": "Fixes boards that would not start with some battery types."
+    }
+   ]
+  },
+  {
+   "version": "1.17.1",
+   "date": "2026-08-14",
+   "url": "https://blog.meshcore.io/2026/08/14/release-1-17-1",
+   "summary": "Small repair release for receive gain settings and board faults.",
+   "changes": [
+    {
+     "kind": "fix",
+     "for": "repeater",
+     "text": "The radio.fem.rxgain setting was not saved properly in 1.17.0; now it is.",
+     "why": "Check both gain settings after updating."
+    },
+    {
+     "kind": "fix",
+     "for": "both",
+     "text": "Heltec T096 transmit fault and T-Beam Supreme screen fixed.",
+     "why": "These boards work properly again."
+    },
+    {
+     "kind": "watch",
+     "for": "companion",
+     "text": "The amplifier in front of the receiver (FEM LNA) may now be on, and companions have no setting for it.",
+     "why": "Some users saw much higher noise and poorer reception."
+    }
+   ]
+  },
+  {
+   "version": "1.17.0",
+   "date": "2026-08-09",
+   "url": "https://blog.meshcore.io/2026/08/09/release-1-17-0",
+   "summary": "Big release: better listen-before-talk and settings stored in a new file format.",
+   "changes": [
+    {
+     "kind": "changed",
+     "for": "both",
+     "text": "Settings are moved automatically to a new JSON file; the old file is kept.",
+     "why": "Going back to older firmware is possible, but later setting changes are not in the old file."
+    },
+    {
+     "kind": "new",
+     "for": "both",
+     "text": "The radio is better at detecting that someone else is already sending.",
+     "why": "Fewer collisions, so more messages get through."
+    },
+    {
+     "kind": "new",
+     "for": "repeater",
+     "text": "set cad on/off command (hardware channel check). It is off by default.",
+     "why": "Leave it off unless you are testing."
+    },
+    {
+     "kind": "new",
+     "for": "repeater",
+     "text": "ESP32 boards can report why they last restarted: get pwrmgt.bootreason.",
+     "why": "Helps you find power problems."
+    },
+    {
+     "kind": "fix",
+     "for": "both",
+     "text": "GPS time sync no longer stalls on nodes that run for a long time; fewer Bluetooth reconnect problems on ESP32.",
+     "why": "Better clocks and connections."
+    }
+   ]
+  },
+  {
+   "version": "1.16.0",
+   "date": "2026-06-06",
+   "url": "https://blog.meshcore.io/2026/06/06/release-1-16-0",
+   "summary": "Fewer adverts, more power saving, longer preamble and new flood limits.",
+   "changes": [
+    {
+     "kind": "changed",
+     "for": "repeater",
+     "text": "Default flood advert interval is now 47 hours (was 12).",
+     "why": "A repeater that has been quiet for one day is normal."
+    },
+    {
+     "kind": "new",
+     "for": "repeater",
+     "text": "New limits flood.max.unscoped and flood.max.advert (advert default is 8 hops).",
+     "why": "Adverts no longer travel as far as before."
+    },
+    {
+     "kind": "changed",
+     "for": "both",
+     "text": "Longer preamble (the lead-in signal) at SF8 and below.",
+     "why": "Helps reception; applies to nodes running 1.16 or newer."
+    },
+    {
+     "kind": "new",
+     "for": "both",
+     "text": "Power saving improvements for ESP32 repeaters and nRF52 companions.",
+     "why": "Longer battery life."
+    },
+    {
+     "kind": "changed",
+     "for": "companion",
+     "text": "Automatic shutdown on low battery is disabled on external power.",
+     "why": "A plugged-in radio no longer switches itself off."
+    },
+    {
+     "kind": "changed",
+     "for": "companion",
+     "text": "Off-grid client repeat frequency in the EU moved from 869.0 to 869.495 MHz.",
+     "why": "Off-grid groups must all update or they will not hear each other."
+    },
+    {
+     "kind": "watch",
+     "for": "both",
+     "text": "Some Heltec boards have the receive amplifier (LNA) off by default.",
+     "why": "Reception can change after the update."
+    },
+    {
+     "kind": "fix",
+     "for": "repeater",
+     "text": "Neighbour discovery now works when the path hash size is 2 or 3 bytes.",
+     "why": "The neighbour list is correct again."
+    }
+   ]
+  },
+  {
+   "version": "1.15.0",
+   "date": "2026-04-19",
+   "url": "https://blog.meshcore.io/2026/04/19/release-1-15-0",
+   "summary": "Default region scope, duty cycle command and over-the-air update for nRF52 companions.",
+   "changes": [
+    {
+     "kind": "new",
+     "for": "both",
+     "text": "You can set a default region scope.",
+     "why": "In Finland, set it to fi."
+    },
+    {
+     "kind": "changed",
+     "for": "both",
+     "text": "Radio receive gain (rxgain) is now on by default.",
+     "why": "Better reception for most."
+    },
+    {
+     "kind": "new",
+     "for": "repeater",
+     "text": "get/set dutycycle command.",
+     "why": "You can set the legal 10 % limit directly."
+    },
+    {
+     "kind": "new",
+     "for": "companion",
+     "text": "Over-the-air (Bluetooth) updates for nRF52 companions.",
+     "why": "Companions need 1.15 or newer to be updated wirelessly."
+    },
+    {
+     "kind": "fix",
+     "for": "both",
+     "text": "GPS settings are now saved; Xiao C3 start loop fixed; Heltec V4.3 supported.",
+     "why": "Fewer lost settings."
+    }
+   ]
+  },
+  {
+   "version": "1.14.1",
+   "date": "2026-03-20",
+   "url": "https://meshcore.cz/en:reference:verze",
+   "summary": "Duty cycle limit added, receive gain commands, and several send and advert fixes.",
+   "changes": [
+    {
+     "kind": "new",
+     "for": "repeater",
+     "text": "The firmware now enforces a duty cycle limit (share of time it may transmit).",
+     "why": "Keeps you inside the law when set to 10 %."
+    },
+    {
+     "kind": "fix",
+     "for": "both",
+     "text": "Fixed queued packets that were never sent, and automatic adverts ignoring the 2-byte path setting.",
+     "why": "Messages and adverts behave as configured."
+    },
+    {
+     "kind": "watch",
+     "for": "repeater",
+     "text": "Upgrading to this version switched radio receive gain off.",
+     "why": "If you came this way, run set radio.rxgain on."
+    }
+   ]
+  },
+  {
+   "version": "1.14.0",
+   "date": "2026-03-06",
+   "url": "https://meshcore.cz/en:reference:verze",
+   "summary": "First version that forwards 2-byte and 3-byte path hashes.",
+   "changes": [
+    {
+     "kind": "new",
+     "for": "both",
+     "text": "Multibyte path hash support.",
+     "why": "Repeaters older than this silently drop 2-byte and 3-byte packets."
+    },
+    {
+     "kind": "new",
+     "for": "repeater",
+     "text": "discover.neighbors and loop.detect commands.",
+     "why": "Easier to check coverage and stop loops."
+    },
+    {
+     "kind": "new",
+     "for": "companion",
+     "text": "Limit for automatically adding contacts by hop count.",
+     "why": "Keeps the contact list from filling up."
+    }
+   ]
+  },
+  {
+   "version": "1.13.0",
+   "date": "2026-02-15",
+   "url": "https://meshcore.cz/en:reference:verze",
+   "summary": "Receive error counter, off-grid mode and nRF sleep savings.",
+   "changes": [
+    {
+     "kind": "new",
+     "for": "repeater",
+     "text": "New statistic: receive errors.",
+     "why": "Helps spot a noisy location."
+    },
+    {
+     "kind": "new",
+     "for": "companion",
+     "text": "Off-grid mode (the companion repeats for its group).",
+     "why": "For trips outside repeater coverage."
+    },
+    {
+     "kind": "new",
+     "for": "both",
+     "text": "Sleep improvements on nRF boards.",
+     "why": "Less battery use."
+    }
+   ]
+  },
+  {
+   "version": "1.12.0",
+   "date": "2026-01-29",
+   "url": "https://meshcore.cz/en:reference:verze",
+   "summary": "Power saving on ESP32, clock reset command and owner info.",
+   "changes": [
+    {
+     "kind": "new",
+     "for": "repeater",
+     "text": "powersaving on/off (ESP32), clkreboot and owner.info commands.",
+     "why": "clkreboot is the way to fix a clock that runs ahead."
+    },
+    {
+     "kind": "changed",
+     "for": "repeater",
+     "text": "Region names are written without #, and advert at boot reaches only direct neighbours.",
+     "why": "Old instructions with # are out of date."
+    },
+    {
+     "kind": "changed",
+     "for": "companion",
+     "text": "Bluetooth code rewritten; a full contact list can overwrite old entries.",
+     "why": "Better connections."
+    }
+   ]
+  },
+  {
+   "version": "1.11.0",
+   "date": "2025-11-30",
+   "url": "https://meshcore.cz/en:reference:verze",
+   "summary": "Fix for remote logins that got no answer.",
+   "changes": [
+    {
+     "kind": "fix",
+     "for": "repeater",
+     "text": "Remote login no longer stays without a response.",
+     "why": "If you cannot log in on very old firmware, update."
+    },
+    {
+     "kind": "new",
+     "for": "repeater",
+     "text": "Battery reading calibration (adc.multiplier).",
+     "why": "Correct a wrong battery voltage."
+    }
+   ]
+  },
+  {
+   "version": "1.10.0",
+   "date": "2025-11-13",
+   "url": "https://meshcore.cz/en:reference:verze",
+   "summary": "Regions (scopes) arrived in the firmware.",
+   "changes": [
+    {
+     "kind": "new",
+     "for": "both",
+     "text": "Region scope support.",
+     "why": "Without it you cannot take part in Finland's fi scope."
+    },
+    {
+     "kind": "fix",
+     "for": "repeater",
+     "text": "Fixed clocks and uptime wrapping after 49 days.",
+     "why": "Long-running nodes keep sane times."
+    }
+   ]
+  }
+ ],
+ "builds": [
+  {
+   "name": "MQTT Observer (gessaman / agessaman)",
+   "url": "https://observer.gessaman.com/",
+   "for": "both",
+   "what": "Official-based firmware for ESP32 boards that sends what the node hears over WiFi to MQTT servers (which feed online maps). Includes the meshcore-fi preset for Finland's server. Own web flasher with over-the-air updates.",
+   "good_for": "People with a mains-powered repeater and WiFi who want to help the maps.",
+   "watch_out": "Needs WiFi and steady power. Boards without extra RAM (PSRAM), such as Heltec V3, can use only two secure server slots. Companion observer builds are alpha test versions; saving companion settings resets repeater settings including the admin password if you flash back. Do not enter owner email or keys unless you want them used.",
+   "latest": "MQTT Observer v1.19.0 (rolling release)",
+   "latest_date": "",
+   "health": "Active: code pushed 2026-12-22, few open issues. Maintained mainly by one person."
+  },
+  {
+   "name": "EastMesh",
+   "url": "https://github.com/xJARiD/MeshCore-EastMesh",
+   "for": "repeater",
+   "what": "MeshCore with WiFi, MQTT uplink, a local web panel and MQTT bridges between distant meshes.",
+   "good_for": "People who want a web panel or a bridge they run themselves.",
+   "watch_out": "The observer builds are meant for Eastern Australia only; do not feed their data from Finland. Bridges add traffic and airtime to both meshes. Bridging into a shared mesh needs that community's agreement.",
+   "latest": "v1.19.0-eastmesh-v2026.12.0",
+   "latest_date": "2026-12-04",
+   "health": "Active: follows official releases within a day."
+  },
+  {
+   "name": "EasySkyMesh PowerSaving (IoTThinks)",
+   "url": "https://github.com/IoTThinks/EasySkyMesh/releases",
+   "for": "both",
+   "what": "Official-based builds tuned for low power: radio receive sleeping (RXPS), low-battery forwarding stop, packet filter.",
+   "good_for": "Solar and battery repeaters, especially in winter.",
+   "watch_out": "Upgrades need commands (powersaving on, set radio.rxps balanced). Reports of receive trouble on T-Echo (turn rxps off), a clock that could not be set back (use clkreboot), and a bug where power saving could stall sending (issue 141). Download site is easyskymesh.com.",
+   "latest": "PowerSaving19 (MeshCore 1.19)",
+   "latest_date": "2026-12-17",
+   "health": "Active: frequent releases; one main developer."
+  },
+  {
+   "name": "MeshCore Czech (successor of MeshCore-WaMi)",
+   "url": "https://github.com/mesh-cz/MeshCore-Czech/releases",
+   "for": "repeater",
+   "what": "Repeater build with PowerSaving, a watchdog that restarts a radio that hears and sends nothing, remote health reports and flood protection.",
+   "good_for": "Hard-to-reach repeaters, if you accept Czech defaults and documentation.",
+   "watch_out": "Watchdog is on by default (30 minutes), which can restart a repeater in a very quiet area. Release notes warn an over-the-air update may leave the repeater not starting, so have cable access. MeshCore-WaMi is archived; do not install it anew.",
+   "latest": "v1.19.0.04",
+   "latest_date": "2026-12-20",
+   "health": "Active community project; small."
+  },
+  {
+   "name": "ZephCore",
+   "url": "https://github.com/liquidraver/ZephCore",
+   "for": "both",
+   "what": "A separate rewrite of MeshCore on another operating system (Zephyr). Same radio protocol and apps. Adds self-tuning send timing and other local features.",
+   "good_for": "Experienced users who want to experiment.",
+   "watch_out": "Settings do not carry over to or from official MeshCore: set the node up again. The author states about 99% of the code is AI-written. Open reports about Heltec V4 noise.",
+   "latest": "1.19.1-zephcore",
+   "latest_date": "2026-12-16",
+   "health": "Active: many releases, about 40 open issues."
+  },
+  {
+   "name": "Offband",
+   "url": "https://offband.org/firmware/",
+   "for": "both",
+   "what": "MeshCore fork with crash logging, low-voltage protection, MQTT observation and colour screen interfaces.",
+   "good_for": "Heltec, XIAO and RAK owners who want the extra diagnostics.",
+   "watch_out": "Based on MeshCore 1.17.0, so two versions behind. Fresh installs default to the US radio settings: set EU/UK Narrow before sending. An issue reports one T096 losing its identity on an upgrade (rare, shared with official nRF52 code); back up your key.",
+   "latest": "offband-v1.7.1",
+   "latest_date": "2026-11-10",
+   "health": "Active repository, small project."
+  },
+  {
+   "name": "openHop Repeater (formerly pyMC)",
+   "url": "https://github.com/openhop-dev/openhop_repeater",
+   "for": "repeater",
+   "what": "A repeater program in Python that runs on a Raspberry Pi or similar with a radio module or a modem. Web dashboard and packet rules.",
+   "good_for": "People who already run a Linux computer at the repeater site.",
+   "watch_out": "Not a firmware you flash on a normal handheld. Uses much more power than a small board. Passwords over 15 characters fail when logging in over the mesh (open issue).",
+   "latest": "1.1.5",
+   "latest_date": "2026-12-06",
+   "health": "Active: many contributors, about 70 open issues."
+  },
+  {
+   "name": "zm0ra extended",
+   "url": "https://github.com/zm0ra/meshcore-esp-repeater-extended",
+   "for": "repeater",
+   "what": "A build toolkit (you compile it yourself) adding a web panel, TCP bridge and MQTT to the ESP32 repeater.",
+   "good_for": "People comfortable building firmware.",
+   "watch_out": "The web panel has no password: use only on a trusted network. Last tested against MeshCore 1.16.0.",
+   "latest": "no releases; verified on v1.16.0",
+   "latest_date": "2026-09-12",
+   "health": "Quiet since September 2026; one person."
+  }
+ ]
+}

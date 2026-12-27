@@ -1,0 +1,38 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q tests
+      - run: node --test tests/*.mjs
+      - run: shellcheck deploy.sh
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t site:ci .
+      - name: The terrain program starts in the image
+        run: docker run --rm --network none site:ci .venv-ridgehop/bin/python -c "import app.ground_worker" < /dev/null
+      - name: The image serves the page (without a network, so that no volunteer's server is asked)
+        run: |
+          docker run -d --name ci --network none site:ci
+          for i in $(seq 1 30); do docker exec ci python -c "import urllib.request; urllib.request.urlopen('http://localhost:8768/')" && exit 0; sleep 1; done
+          docker logs ci; exit 1

@@ -1,0 +1,13 @@
+[Unit]
+Description=Kuvastin: nightly copy of the database to BACKUP_REMOTE
+
+[Service]
+Type=oneshot
+EnvironmentFile=-@HERE@/.env
+# After a missed night the timer fires at once, maybe before the network is up. "-": try anyway after 2 minutes.
+ExecStartPre=-/usr/bin/nm-online -s -q -t 120
+ExecStart=/usr/bin/python3 @HERE@/backup.py
+TimeoutStartSec=15min
+Nice=10
+Restart=on-failure
+RestartSec=30min

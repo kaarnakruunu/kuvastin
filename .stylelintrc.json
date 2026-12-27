@@ -1,0 +1,9 @@
+{
+  "extends": "stylelint-config-standard",
+  "plugins": ["stylelint-declaration-strict-value"],
+  "rules": {
+    "value-keyword-case": ["lower", { "ignoreKeywords": ["currentColor", "Roboto", "Menlo", "Consolas"] }], "media-feature-range-notation": "prefix", "declaration-empty-line-before": null, "rule-empty-line-before": null, "custom-property-empty-line-before": null,
+    "comment-empty-line-before": null, "at-rule-empty-line-before": null, "no-descending-specificity": null, "custom-property-pattern": null, "color-hex-length": null,
+    "scale-unlimited/declaration-strict-value": [["/color/", "background", "border-radius", "font-size"], { "ignoreValues": ["none", "transparent", "inherit", "currentColor", "/gradient/", "12px", "/^rgb\\(0 0 0/", "light", "dark", "light dark"] }]
+  }
+}

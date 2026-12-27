@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kuvastin</title>
+<meta name="description" content="Is my MeshCore radio working? Plain answers for relay owners and companion users.">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#191919" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<!-- preview -->
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="site.css">
+<script src="theme.js"></script>
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="top-in">
+  <a class="brand" href="#/"><svg class="icon" aria-hidden="true"><use href="icons.svg#kuvastin"/></svg>Kuvastin</a>
+  <nav class="tabs" aria-label="Main">
+    <a href="#/" data-tab="home"><svg class="icon" aria-hidden="true"><use href="icons.svg#house"/></svg>Home</a>
+    <a href="#/map" data-tab="map"><svg class="icon" aria-hidden="true"><use href="icons.svg#map"/></svg>Map</a>
+    <a href="#/route" data-tab="route"><svg class="icon" aria-hidden="true"><use href="icons.svg#waypoints"/></svg>Route</a>
+    <a href="#/plan" data-tab="plan"><svg class="icon" aria-hidden="true"><use href="icons.svg#map-pin"/></svg>Plan</a>
+    <a class="wide" href="#/channels" data-tab="channels"><svg class="icon" aria-hidden="true"><use href="icons.svg#messages-square"/></svg>Chat</a>
+    <a class="wide" href="#/firmware" data-tab="firmware"><svg class="icon" aria-hidden="true"><use href="icons.svg#cpu"/></svg>Firmware</a>
+    <a class="wide" href="#/tips" data-tab="tips"><svg class="icon" aria-hidden="true"><use href="icons.svg#lightbulb"/></svg>Tips</a>
+    <a class="wide" href="#/more" data-tab="more"><svg class="icon" aria-hidden="true"><use href="icons.svg#ellipsis"/></svg>More</a>
+    <a class="wide" href="#/about" data-tab="about"><svg class="icon" aria-hidden="true"><use href="icons.svg#info"/></svg>About</a>
+    <a class="narrow" href="#/more" data-tab="more channels firmware tips about"><svg class="icon" aria-hidden="true"><use href="icons.svg#ellipsis"/></svg>More</a>
+  </nav>
+  <button class="btn bare" id="open-settings" aria-label="Settings: theme, place and alerts"><svg class="icon" aria-hidden="true"><use href="icons.svg#settings"/></svg></button>
+</div></header>
+<main id="main" tabindex="-1"><div class="spinner" role="status" aria-label="Loading"></div></main>
+<footer class="foot small quiet" id="foot"></footer>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<dialog id="settings" aria-labelledby="settings-title"></dialog>
+</body>
+</html>

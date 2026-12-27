@@ -1,0 +1,18 @@
+name: Idea or improvement
+description: Something the site could do, or do more clearly.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like the site to do?
+      description: Describe the result you are after; the way to build it can be worked out together.
+      placeholder: "ex. Show how my relay did last week next to this week."
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: How would it help you?
+      description: Optional. The situation behind the idea helps to pick a design that fits more people.
+      placeholder: "ex. I moved the antenna on Sunday and want to know whether it got better."
