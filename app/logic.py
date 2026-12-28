@@ -79,11 +79,22 @@ def country(node):
 
 # ---------- several servers ----------
 
+def certain_only(v):
+    """Another country's server, with only the relayed packets it is certain about. It matches short path IDs against the relays it knows,
+    so a relay near it with the same short ID can pass for this one: on 2026-12-28 that hid part of a ten-hour silence of a relay in Helsinki."""
+    sure, counted = v.get("last_certain_relay"), v.get("last_relayed")
+    v = {**v, "last_relayed": sure}
+    if (ts(sure) or 0) < (ts(counted) or 0) - DAY or not sure:
+        v["relay_count_24h"] = v["relay_count_1h"] = 0
+    return v
+
+
 def merge(views, homes):
     """One relay as seen by several CoreScope servers -> one record. views: {server: record}, homes: {server: its countries}.
     Names, places and settings come from one server, so they do not flip back and forth. Signs of life count from all of them."""
     where = country(next((v for v in views.values() if has_position(v)), next(iter(views.values()))))
     base = max(views, key=lambda s: (where in homes[s], views[s].get("advert_count") or 0, s))
+    views = {s: v if s == base else certain_only(v) for s, v in views.items()}
     n = dict(views[base], src=base, servers={s: last_sign(v) for s, v in views.items()})
     for v in views.values():
         for f in ("last_heard", "last_seen", "last_relayed"):

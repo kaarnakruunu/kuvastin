@@ -448,3 +448,14 @@ def test_every_check_says_why():
     assert len(calls) > 20 and titles | {"Your clock"} == set(detail.WHY)
     assert "ignore" in logic.clock_check({"recentMedianSkewSec": 100800})[1] and "ignore" in logic.clock_check({"recentMedianSkewSec": -8e7})[1]
     assert logic.clock_check({"recentMedianSkewSec": -1})[0] == "ok"
+
+
+def test_a_short_id_seen_abroad_is_no_sign_of_life():
+    homes = {"fi": ["FI"], "ee": ["EE"]}
+    home = relay(20 * logic.HOUR, 40) | {"lat": 60.2, "lon": 24.9, "last_relayed": iso(NOW - 20 * logic.HOUR)}
+    abroad = relay(20 * logic.HOUR, 9) | {"lat": 60.2, "lon": 24.9, "last_relayed": iso(NOW - 60)}
+    def status(**more):
+        return logic.repeater_status(logic.merge({"fi": home, "ee": {**abroad, **more}}, homes), NOW)[0]
+    assert status() == status(last_certain_relay=iso(NOW - 2 * logic.DAY)) == "unsure"
+    assert status(last_certain_relay=iso(NOW - 60)) == "up"
+    assert logic.merge({"fi": home | {"relay_count_24h": 0}, "ee": abroad}, homes)["relay_count_24h"] == 0
