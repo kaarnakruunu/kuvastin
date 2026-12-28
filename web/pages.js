@@ -126,7 +126,7 @@ function shareButton(n) {
 }
 function checkRow(c, tips, companion) {
   const help = c.tip ? tips.filter((t) => t.trigger === c.tip && (t.for === "both" || t.for === (companion ? "companion" : "repeater"))) : [];
-  return h("li", { class: `check s-${c.state}` }, dot(c.state), h("div", {}, h("h3", {}, icon(c.icon), c.title), h("p", {}, c.text),
+  return h("li", { class: `check s-${c.state}` }, dot(c.state), h("div", {}, h("h3", {}, icon(c.icon), c.title), h("p", {}, c.text), h("p", { class: "normal" }, h("b", {}, "Why it matters: "), c.why),
     LOOK.has(c.state) ? normal(c) : h("details", {}, h("summary", { class: "small" }, "What is normal"), normal(c)),
     help.length ? h("details", {}, h("summary", {}, `What you can do (${help.length})`), help.map(tipBody)) : null));
 }
@@ -158,7 +158,7 @@ function relayParts(n) {
     n.routes.length ? section("route", "Busiest routes through it", `The paths packets took most often, out of ${n.route_total ?? n.routes.length} seen.`, h("ul", { class: "sheet list" }, n.routes.slice(0, 5).map((r) => h("li", { class: "item" }, h("span", { class: "grow" }, r.hops.map((x, k) => [k ? h("span", { class: "quiet" }, " → ") : null, x.key === n.key ? h("b", {}, x.name) : x.key ? h("a", { href: `#/node/${x.key}` }, x.name) : x.name])), h("span", { class: "num quiet small" }, plural(r.n, "packet")))))) : null,
     n.listeners.length ? section("satellite-dish", "How well stations hear it", "Signal compared with noise, higher is better. LoRa works even below 0 dB: at the Finnish settings (SF8) the usual limit is about −10 dB, so values near it have little to spare. A steady drop points to the antenna, its cable or water.",
       h("div", { class: "sheet" }, table(["Station", "Now", "Earlier this week", "Packets"], n.listeners.map((l) => [h("a", { href: `#/node/${l.key}` }, l.name), h("span", {}, snr(l.now ?? l.snr), l.now != null && l.before != null && l.now - l.before <= -3 ? h("span", { class: "tag s-warn" }, " ", dot("warn"), "weaker") : ""), snr(l.before), String(l.count)]), [1, 2, 3]))) : null,
-    n.clock.length > 2 ? section("clock", "Its clock", "Relays have no battery-backed clock. A sudden jump usually means it restarted. Wrong time makes messages show in the wrong order.", h("div", { class: "sheet pad" }, line(n.clock, { label: "Seconds ahead (+) or behind (−)", unit: "s" }))) : null,
+    n.clock.length > 2 ? section("clock", "Its clock", "A flat line near zero is good. A sudden drop usually means it lost power, because many boards forget the time then. After a drop, radios that know this relay ignore its announcements until the clock is set.", h("div", { class: "sheet pad" }, line(n.clock, { label: "Seconds ahead (+) or behind (−)", unit: "s" }))) : null,
     n.noise?.length > 2 ? section("audio-lines", "Radio noise around it, 24 hours", "Lower is quieter. A step up that stays often means a new noisy device nearby, such as a power supply or LED lamp.", h("div", { class: "sheet pad" }, line(n.noise.map((v, k) => ({ v, t: n.read - 86400 + 86400 * (k + 1) / n.noise.length })), { label: "Noise floor", unit: "dBm" }))) : null,
     n.days.length || n.hours?.length ? section("history", "Day by day", "Packets and hours come from CoreScope, which keeps 7 days. This site adds its own checks every 5 minutes and the number of neighbours, from the day it began to watch.", daily(n.days, n.hours)) : null,
   ];

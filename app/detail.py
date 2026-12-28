@@ -30,8 +30,33 @@ async def reach(c, n):
     return data, err
 
 
-def check(state, icon, title, text, normal, source, url=None, tip=None):
-    return {"state": state, "icon": icon, "title": title, "text": text, "normal": normal, "source": source, "url": url, "tip": tip}
+# Why each check is worth reading. A new check without a reason here fails at once.
+WHY = {
+    "Heard on the air": "If nobody hears it, it is off or cut off, and nothing can travel through it.",
+    "Passing on messages": "This is a relay's whole job. One that announces itself but passes nothing on can look alive without helping anyone.",
+    "Two-way links": "An answer has to come back the same way or another. With only one two-way neighbour, this relay is cut off when that neighbour fails.",
+    "One-way links": "Messages pass such a link in one direction only, so an answer or a login has to find another way.",
+    "Heard straight by internet stations": "A station that hears it directly is the best proof that it is on the air. Without one, we cannot tell a broken relay from one with nothing to pass on.",
+    "Region setting": "A message can be marked for a region. A relay that does not accept that region drops the message.",
+    "Path ID length": "Each relay adds its short ID to the path of a message. One byte gives only 256 different IDs, so several relays share one and nobody can tell which of them carried it.",
+    "Clock": "Every announcement carries the relay's own time, and radios that know the relay ignore one that is not newer than the last they saw. If the clock falls back, "
+             "or is corrected after running ahead, the relay seems gone to them until time catches up. Passing on messages does not depend on the clock.",
+    "Your clock": "Your messages carry this time, so others see a wrong time on them. A relay also refuses a login that is not newer than your last one, so a clock that falls back can lock you out until it is set.",
+    "Firmware": "Newer versions fix faults and add functions that other relays start to use.",
+    "Running since": "A restart you did not do points to power trouble, and it can also reset the clock.",
+    "Radio noise around it": "Noise drowns weak signals, so a relay in a noisy place hears fewer radios.",
+    "Supply voltage": "A relay with a nearly empty battery can go silent.",
+    "Firmware, uptime, power": "Without these we cannot warn about a weak battery or an old version.",
+    "Your messages get out": "A station that picked up your message proves that your radio sends and that somebody hears it.",
+    "Your way in": "Everything you send starts at the first relay that hears you. If there is only one and it fails, you are silent.",
+    "Announced itself": "Others usually get you as a contact this way, and they need the contact to write to you privately.",
+    "Your position is public": "At home, it shows strangers where you live.",
+    "Position not shared": "At home, a position would show strangers where you live.",
+}
+
+
+def check(state, icon, title, text, normal, source, url=None, tip=None, why=None):
+    return {"state": state, "icon": icon, "title": title, "text": text, "why": WHY[why or title], "normal": normal, "source": source, "url": url, "tip": tip}
 
 
 def brief(c, key):
@@ -60,7 +85,7 @@ def scope_check(n, adverts=None):
                      "Each country has its own custom. Ask in the local channel which region your relay should pass on.", "CoreScope: scopes")
     known = [s for s in (n.get("configured_scope") or "").split(",") if s]
     carried = n.get("transported_scopes") or []
-    normal = "Finnish relays should let #fi traffic through, otherwise messages sent with that region stop here."
+    normal = "Finnish relays let #fi traffic through."
     own = own_region(adverts)
     mark = {None: "", "": " Its own announcements carry no region."}.get(own, f" Its own announcements are marked {own}.")
     source = "CoreScope: scopes, recent adverts"
@@ -78,7 +103,7 @@ def scope_check(n, adverts=None):
 
 def path_check(n):
     size = n.get("hash_size")
-    normal = "Two bytes or more. One byte fits several relays, so paths through it cannot be traced to a name."
+    normal = "Two bytes or more."
     if not size:
         return check("info", "fingerprint", "Path ID length", "Not known yet.", normal, "CoreScope: hash size")
     if size == 1:
@@ -86,14 +111,16 @@ def path_check(n):
     return check("ok", "fingerprint", "Path ID length", f"Uses {size} bytes.", normal, "CoreScope: hash size")
 
 
-def clock_line(c, key):
+def clock_line(c, key, own=False):
     skew = c.clock.get(key)
     state, text, value = logic.clock_check(skew)
     jumps = logic.clock_jumps((skew or {}).get("recentMedianSkewSec"))
     if jumps:
         text += f" The error matches {logic.plural(jumps, 'jump')} of 28 h from a known firmware bug, so the board is probably an nRF52 type."
-    return check(state, "clock", "Clock", text, "Under 2 minutes off. Relays have no battery-backed clock, so a power cut can reset it.",
-                 "CoreScope: clock skew", tip="clock_jump" if jumps else "clock_off" if state in ("warn", "bad") else None), value
+    return check(state, "clock", "Clock", text, "Under 2 minutes off. This limit is ours, and it is strict: CoreScope warns from 5 minutes. An error this small is over before the next "
+                 "far-reaching announcement, because those are hours apart. Many boards have no battery-backed clock, so a power cut can put them back to 2024."
+                 if not own else "Under 2 minutes off. This limit is ours, and it is strict: CoreScope warns from 5 minutes. Your app can set the clock when it connects.",
+                 "CoreScope: clock skew", tip="clock_jump" if jumps else "clock_off" if state in ("warn", "bad") else None, why="Your clock" if own else None), value
 
 
 def station_checks(c, st, newest):
@@ -104,7 +131,7 @@ def station_checks(c, st, newest):
     if st.get("uptime_secs"):
         up = st["uptime_secs"]
         out.append(check("info" if up < logic.DAY else "ok", "power", "Running since",
-                         f"On for {logic.span(up)} without a restart.", "Longer is better. A fresh restart you did not do points to power trouble.",
+                         f"On for {logic.span(up)} without a restart.", "Longer is better.",
                          "Reported by the relay itself", tip="restarted" if up < logic.DAY else None))
     if st.get("noise_floor"):
         noise, usual = st["noise_floor"], c.noise_median
@@ -225,7 +252,7 @@ async def relay_page(c, n, newest, peers=None):
     if one_way:
         out, back = ([x["name"] for x in one_way if x["way"] == w] for w in ("out", "in"))
         text = " ".join(t for t in (f"They hear it, but it hardly hears them: {', '.join(out)}." if out else "", f"It hears them, but they hardly hear it: {', '.join(back)}." if back else "") if t)
-        checks.append(check("warn", "triangle-alert", "One-way links", text, "None. Messages pass such a link in one direction only, so an answer or a login has to find another way.",
+        checks.append(check("warn", "triangle-alert", "One-way links", text, "None.",
                             "CoreScope: reach, 7 days", tip="hears_not_heard"))
     if an is not None and "heardBy" in an:                       # some servers' versions leave this list out: then we do not know
         checks.append(check("ok" if listeners else "info", "satellite-dish", "Heard straight by internet stations",
@@ -277,14 +304,14 @@ async def companion_page(c, n, name):
     checks.append(check("ok" if entries else "info", "door-open", "Your way in",
                         f"{entries[0]['name']} carries most of what you send" + (f"; {logic.plural(len(entries) - 1, 'other relay')} also heard you." if len(entries) > 1 else ", and it is the only one we could name.")
                         if entries else ("Your packets use 1-byte path IDs, so the first relay cannot be named." if unnamed else "No packet to trace yet."),
-                        "Two or more relays, so that one can fail without silencing you.", "First hop of your own packets",
+                        "Two or more relays.", "First hop of your own packets",
                         tip="one_byte" if unnamed and not entries else "few_links" if len(entries) == 1 else None))
     skew = None
     if n:
         checks.append(check("ok" if seen_advert and time.time() - seen_advert < 7 * logic.DAY else "info", "megaphone", "Announced itself",
                             f"Last announcement heard {logic.ago(time.time() - seen_advert if seen_advert else None)}.",
                             "Only needed so others can add you as a contact. Companions do it when you press the button.", "CoreScope: adverts"))
-        line, skew = clock_line(c, n["key"])
+        line, skew = clock_line(c, n["key"], own=True)
         checks += [line, path_check(n)]
         if logic.has_position(n):
             checks.append(check("warn", "map-pin", "Your position is public", "Your announcements carry a position, and anyone can see it on public maps.",

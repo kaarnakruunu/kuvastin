@@ -1,3 +1,4 @@
+import ast
 import asyncio
 import datetime as dt
 import json
@@ -439,3 +440,11 @@ for n, row in enumerate(sys.stdin):
 def test_only_our_own_address_is_served():
     from app import main
     assert TestClient(main.app, base_url="http://evil.example").get("/api/v1/status").status_code == 400
+
+
+def test_every_check_says_why():
+    calls = [x for x in ast.walk(ast.parse(pathlib.Path(detail.__file__).read_text())) if isinstance(x, ast.Call) and getattr(x.func, "id", "") == "check"]
+    titles = {x.args[2].value for x in calls}
+    assert len(calls) > 20 and titles | {"Your clock"} == set(detail.WHY)
+    assert "ignore" in logic.clock_check({"recentMedianSkewSec": 100800})[1] and "ignore" in logic.clock_check({"recentMedianSkewSec": -8e7})[1]
+    assert logic.clock_check({"recentMedianSkewSec": -1})[0] == "ok"

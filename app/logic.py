@@ -621,10 +621,12 @@ def clock_check(skew):
     s = skew.get("recentMedianSkewSec") or skew.get("medianSkewSec") or 0
     off, way = abs(s), "ahead" if s > 0 else "behind"
     if off < 120:
-        return "ok", f"{round(off)} s {way}. Anything under 2 minutes is fine.", s
+        return "ok", f"{round(off)} s {way}, too little to cause trouble.", s
     if off < HOUR:
         return "warn", f"{span(off)} {way}. It still works, but sync it when you next log in.", s
-    return "bad", f"{span(off)} {way}. Others may ignore its announcements until the clock is set.", s
+    after = "Set it soon. Radios that saw the wrong time will ignore its announcements until real time catches up." if s > 0 else \
+        "Radios that saw a later time ignore its announcements until the clock is set."
+    return "bad", f"{span(off)} {way}. {after}", s
 
 
 # ---------- channel threads ----------
