@@ -39,16 +39,17 @@ export function uptime(u, timeline) {
   }));
   return [h("div", { class: "counts three" }, u.windows.map(tile)), h("div", { class: "sheet pad", style: "margin-top:var(--s2)" }, bars, h("div", { class: "bar-ends small quiet" }, h("span", {}, day(days[0].t)), h("span", {}, "today")),
     h("div", { class: "key" }, h("span", {}, h("span", { class: "bar up" }), "worked"), h("span", {}, h("span", { class: "bar down" }), "probably down for a while"), h("span", {}, h("span", { class: "bar unsure" }), "mostly not sure"), days.some(early) ? h("span", {}, h("span", { class: "bar early" }), "heard, before we began to watch") : null, days.some((d) => !d.time && !early(d)) ? h("span", {}, h("span", { class: "bar none" }), "nothing heard") : null)),
-  h("p", { class: "small quiet", style: "margin-top:var(--s2)" }, `Watched since ${full(u.since)}. The percentage counts only the time we could tell; silence far from a listening station proves nothing. Source: this site's own checks every 5 minutes.`)];
+  h("p", { class: "small quiet", style: "margin-top:var(--s2)" }, `Watched since ${full(u.since)}. The percentage counts only the time we could tell; silence far from a listening station proves nothing. ${(u.silences || []).map((g) => `The ${g.hours} h of silence from ${full(g.from)} count as probably down: we saw only afterwards how unusual they were. `).join("")}Source: this site's own checks every 5 minutes.`)];
 }
 
+const off = (s) => { const a = Math.abs(s); return a < 120 ? "under 2 min" : `${a < 5400 ? `${Math.round(a / 60)} min` : a < 172800 ? `${Math.round(a / 3600)} h` : plural(Math.round(a / 86400), "day")} ${s > 0 ? "ahead" : "behind"}`; };
 // One row per day: CoreScope's own counts for the last 7 days, and what this site has written down since it began to watch.
 export function daily(kept, timeline) {
   const heard = traffic(timeline), mine = new Map(kept.map((x) => [x.day, x])), now = Date.now() / 1000, today = dayKey(now);
   const none = () => h("span", { class: "none" }, "–");
   const rows = [...new Set([...heard.keys(), ...mine.keys()])].sort().reverse().slice(0, 30).map((k) => {
     const a = heard.get(k), b = mine.get(k);
-    return [k === today ? "Today, so far" : day(Date.parse(`${k}T12:00:00Z`) / 1000), a ? a.n.toLocaleString("en") : none(), a ? `${a.heard} of ${k === today ? hour(now) + 1 : 24}` : none(), b ? `${Math.round(100 * b.good / b.polls)} %` : none(), b ? String(b.links) : none()];
+    return [k === today ? "Today, so far" : day(Date.parse(`${k}T12:00:00Z`) / 1000), a ? a.n.toLocaleString("en") : none(), a ? `${a.heard} of ${k === today ? hour(now) + 1 : 24}` : none(), b ? `${Math.round(100 * b.good / b.polls)} %` : none(), b ? String(b.links) : none(), b?.clock != null ? off(b.clock) : none(), b?.unmarked != null ? `${Math.round(b.unmarked)} %` : none()];
   });
-  return rows.length ? h("div", { class: "sheet" }, table(["Day", "Packets heard", "Hours with traffic", "Working when checked", "Neighbours"], rows, [1, 2, 3, 4], 10)) : null;
+  return rows.length ? h("div", { class: "sheet" }, table(["Day", "Packets heard", "Hours with traffic", "Working when checked", "Neighbours", "Clock off by", "Without region"], rows, [1, 2, 3, 4, 5, 6], 4)) : null;
 }

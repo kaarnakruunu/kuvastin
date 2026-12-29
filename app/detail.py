@@ -6,7 +6,7 @@ import logging
 import time
 from zoneinfo import ZoneInfo
 
-from . import insight, logic
+from . import daily, insight, logic
 from .sources import MAIN
 
 log = logging.getLogger("status-site")
@@ -38,7 +38,7 @@ WHY = {
     "One-way links": "Messages pass such a link in one direction only, so an answer or a login has to find another way.",
     "Heard straight by internet stations": "A station that hears it directly is the best proof that it is on the air. Without one, we cannot tell a broken relay from one with nothing to pass on.",
     "Region setting": "A message can be marked for a region. A relay that does not accept that region drops the message.",
-    "Path ID length": "Each relay adds its short ID to the path of a message. One byte gives only 256 different IDs, so several relays share one and nobody can tell which of them carried it.",
+    "Path ID length": "Every packet lists the relays it passed by the first bytes of their keys. Whoever sends the packet chooses how many bytes, so this setting covers only what this radio sends itself. One byte gives only 256 different IDs, so several relays share one and nobody can tell which of them carried it.",
     "Clock": "Every announcement carries the relay's own time, and radios that know the relay ignore one that is not newer than the last they saw. If the clock falls back, "
              "or is corrected after running ahead, the relay seems gone to them until time catches up. Passing on messages does not depend on the clock.",
     "Your clock": "Your messages carry this time, so others see a wrong time on them. A relay also refuses a login that is not newer than your last one, so a clock that falls back can lock you out until it is set.",
@@ -123,16 +123,17 @@ def clock_line(c, key, own=False):
                  "CoreScope: clock skew", tip="clock_jump" if jumps else "clock_off" if state in ("warn", "bad") else None, why="Your clock" if own else None), value
 
 
-def station_checks(c, st, newest):
+def station_checks(c, st, newest, restarts=0):
     out = []
     fw_state, fw_text = logic.firmware_check(st.get("firmware"), newest)
     out.append(check(fw_state, "cpu", "Firmware", fw_text, "Within one version of the newest is fine; you do not have to chase every release.",
                      "Reported by the relay itself", tip="firmware_behind" if fw_state == "warn" else None))
     if st.get("uptime_secs"):
         up = st["uptime_secs"]
-        out.append(check("info" if up < logic.DAY else "ok", "power", "Running since",
-                         f"On for {logic.span(up)} without a restart.", "Longer is better.",
-                         "Reported by the relay itself", tip="restarted" if up < logic.DAY else None))
+        many = restarts >= insight.RESTARTS
+        out.append(check("warn" if many else "info" if up < logic.DAY else "ok", "power", "Running since",
+                         f"On for {logic.span(up)} since its last restart." + (f" It restarted {logic.plural(restarts, 'time')} in the last 7 days." if restarts else ""), "Weeks without a restart. One after an update is fine.",
+                         "Reported by the relay itself; restarts counted by this site", tip="restarted" if many or up < logic.DAY else None))
     if st.get("noise_floor"):
         noise, usual = st["noise_floor"], c.noise_median
         loud = usual is not None and noise - usual >= 15
@@ -141,7 +142,7 @@ def station_checks(c, st, newest):
                          "Reported by the relay itself", tip="high_noise" if loud else None))
     if st.get("battery_mv"):
         mv = st["battery_mv"]
-        state = "bad" if mv < 3000 else "warn" if mv < 3300 else "ok"
+        state = "bad" if mv < 3000 else "warn" if mv < logic.LOW_MV else "ok"
         out.append(check(state, "battery-medium", "Supply voltage", f"{mv / 1000:.2f} V.",
                          "CoreScope calls under 3.3 V low and under 3.0 V critical. On USB power this number means little.", "Reported by the relay itself"))
     return out
@@ -162,19 +163,20 @@ def links(c, n, reach):
 
 def history(c, key, analytics):
     hours = [{"t": int(logic.ts(b["bucket"])), "n": b["count"]} for b in (analytics or {}).get("activityTimeline") or []]
-    days = c.store.rows("SELECT day,polls,good,bad,relayed,links,noise,battery FROM node_day WHERE key=? ORDER BY day", key)
+    days = c.store.rows("SELECT day,polls,good,bad,relayed,links,noise,battery,battery_low,clock,unmarked FROM node_day WHERE key=? ORDER BY day", key)
     events = c.store.rows("SELECT t,kind,text FROM event WHERE key=? ORDER BY t DESC LIMIT 100", key)
     return hours, days, events
 
 
-def uptime(c, n):
+def uptime(c, n, gaps=()):
     """How much of the time a relay worked: the last 24 hours, 7 and 30 days, and day by day. Only from the moment this site began to watch it."""
     rows = c.store.rows("SELECT t,kind,text FROM event WHERE key=? AND (kind LIKE 'status-%' OR kind='new') ORDER BY t,id", n["key"])
     now, start = int(time.time()), max([int(c.store.meta("started") or time.time())] + [r["t"] for r in rows if r["kind"] == "new"])
     spans = logic.timeline([(r["t"], r["kind"][7:], r["text"]) for r in rows if r["kind"] != "new" and r["t"] >= start], n["status"], start, now)
+    spans = logic.overlay(spans, gaps)
     today = dt.datetime.now(HELSINKI).replace(hour=0, minute=0, second=0, microsecond=0)
     edges = [int((today - dt.timedelta(days=d)).replace(tzinfo=HELSINKI).timestamp()) for d in range(29, -1, -1)] + [now + 1]
-    return {"since": start, "windows": [{"days": d, "time": logic.availability(spans, now - d * logic.DAY, now)} for d in (1, 7, 30)],
+    return {"since": start, "silences": [g for g in gaps if g["to"] > start], "windows": [{"days": d, "time": logic.availability(spans, now - d * logic.DAY, now)} for d in (1, 7, 30)],
             "days": [{"t": a, "time": logic.availability(spans, a, b)} for a, b in zip(edges, edges[1:])]}
 
 
@@ -235,7 +237,7 @@ async def relay_page(c, n, newest, peers=None):
                     tip="quiet_adverts" if n["status"] == "unsure" else None),
               check("ok" if relayed else "warn", "repeat", "Passing on messages",
                     f"{logic.plural(relayed, 'packet')} in 24 hours, {n.get('relay_count_1h') or 0} in the last hour." if relayed else "Nobody saw it pass on anything in 24 hours.",
-                    "Any number above zero proves it repeats. A quiet spot can be zero and still be fine.", "CoreScope: relay count", tip=None if relayed else "not_relaying")]
+                    "Any number above zero proves it repeats. A quiet spot can be zero and still be fine. Our conclusions and the 7-day graph count more: also its own announcements and packets addressed to it.", "CoreScope: relay count", tip=None if relayed else "not_relaying")]
     if links_read is not None:
         if both:
             checks.append(check("ok", "arrow-left-right", "Two-way links", f"{logic.plural(len(both), 'neighbour')} both hear it and are heard by it.",
@@ -262,7 +264,7 @@ async def relay_page(c, n, newest, peers=None):
     checks += [line, scope_check(n, (det or {}).get("recentAdverts")), path_check(n)]
     st = c.stations.get(key)
     if st:
-        checks += station_checks(c, st, newest)
+        checks += station_checks(c, st, newest, insight.restarts(c.store, time.time()).get(key, 0))
     else:
         checks.append(check("info", "cpu", "Firmware, uptime, power", "Not reported, because this relay has no internet connection of its own.",
                             "Normal: most relays only have their radio. Your app can read these after you log in to the relay.", "CoreScope: stations"))
@@ -273,8 +275,9 @@ async def relay_page(c, n, newest, peers=None):
                "lat": h.get("lat"), "lon": h.get("lon")} for h in p["hops"]]}
               for p in sorted((p for p in (paths or {}).get("paths") or [] if len(p["hops"]) > 1), key=lambda p: -p["count"])[:8]]
     skews = [{"t": s["ts"], "v": round(s["skew"], 1)} for s in ((an or {}).get("clockSkew") or {}).get("samples") or []]
-    told = insight.conclusions(c, peers, n, link_rows, hours, trend, hop) if peers else []
-    return {"checks": checks, "told": told, "links": link_rows, "hours": hours, "days": days, "uptime": uptime(c, n), "events": events, "listeners": trend, "routes": routes,
+    gaps = logic.silences(hours, time.time(), peers.crowd(key)) if peers and n["src"] == MAIN else []
+    told = insight.conclusions(c, peers, n, link_rows, hours, trend, hop, days, gaps) if peers else []
+    return {"checks": checks, "told": told, "links": link_rows, "hours": hours, "days": days, "uptime": uptime(c, n, gaps), "signals": daily.signals(c.store, key, lambda k: c.nodes.get(k, {}).get("name") or c.stations.get(k, {}).get("name") or k[:8]), "events": events, "listeners": trend, "routes": routes,
             "route_total": (paths or {}).get("totalPaths"), "clock": skews, "clock_now": skew,
             "noise": (st or {}).get("metrics", {}).get("sparkline"), "missing": [x for x in (e1, e2, e3, e4) if x],
             "importance": dict(zip(("code", "label", "reason"), n["importance"])) if n.get("importance") else None,

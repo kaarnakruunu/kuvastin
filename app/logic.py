@@ -84,8 +84,9 @@ def certain_only(v):
     so a relay near it with the same short ID can pass for this one: on 2026-12-28 that hid part of a ten-hour silence of a relay in Helsinki."""
     sure, counted = v.get("last_certain_relay"), v.get("last_relayed")
     v = {**v, "last_relayed": sure}
-    if (ts(sure) or 0) < (ts(counted) or 0) - DAY or not sure:
-        v["relay_count_24h"] = v["relay_count_1h"] = 0
+    # Its count mixes in the others with the same short ID (2026-12-29: 765 for a relay whose own server counted 7), so all it proves is "at least one".
+    v["relay_count_24h"] = int(bool(sure and v.get("relay_count_24h")) and (ts(sure) or 0) >= (ts(counted) or 0) - DAY)
+    v["relay_count_1h"] = v["unscoped_relay_count_24h"] = 0
     return v
 
 
@@ -100,8 +101,7 @@ def merge(views, homes):
         for f in ("last_heard", "last_seen", "last_relayed"):
             if (ts(v.get(f)) or 0) > (ts(n.get(f)) or 0):
                 n[f] = v[f]
-        for f in ("relay_count_24h", "relay_count_1h"):
-            n[f] = max(n.get(f) or 0, v.get(f) or 0)
+        n["relay_count_24h"] = max(n.get("relay_count_24h") or 0, v.get("relay_count_24h") or 0)
         for f in ("configured_scope", "hash_size", "region_placement"):
             n[f] = n.get(f) or v.get(f)
         if not has_position(n) and has_position(v):
@@ -163,6 +163,15 @@ def feed_problem(mqtt, now, last_ok, newest_packet, who="CoreScope", late=20 * 6
     return None
 
 
+LOW_MV = 3300             # CoreScope calls less than this low, and MeshCore will not start several boards below it
+
+
+def patience(usual):
+    """How long a silence is still normal: twice its own usual time between announcements, so one may go missing. At least 3 h, at most 36 h.
+    Measured 23 to 29 December 2026: with a flat 3 h, 92 % of the Finnish "Not sure" ended in "Working"; this avoids 72 % of those, and no failure is reported later."""
+    return min(max(3 * HOUR, 2 * (usual or 0)), 36 * HOUR)
+
+
 LONG = 14 * 86400          # after this a relay no longer counts as part of today's mesh
 
 
@@ -175,18 +184,19 @@ def repeater_status(node, now, feed=None, neighbours_alive=None):
         return "unknown", "Can't tell", "No listening station has ever heard it."
     age = now - seen
     usual = cadence(node)
-    fine = min(max(3 * HOUR, 1.5 * (usual or 0)), 48 * HOUR)
+    fine = patience(usual)
     worry = min(max(24 * HOUR, 3 * (usual or 0)), 96 * HOUR)
     relayed = node.get("relay_count_24h") or 0
     if age <= fine and relayed:
         return "up", "Working", f"Heard {ago(age)}. It passed on {plural(relayed, 'packet')} in the last 24 hours."
     if age <= 3 * HOUR:
         return "up", "On the air", f"Heard {ago(age)}, but nobody has seen it pass on a packet in the last 24 hours."
+    if age <= fine:
+        return "up", "On the air", f"Heard {ago(age)}. It announces itself about every {span(usual)}, so this silence is normal. Nobody has seen it pass on a packet in the last 24 hours."
     usual_text = f" It normally announces itself about every {span(usual)}." if usual else ""
     if age <= worry:
-        if usual and age <= 1.5 * usual:
-            return "unsure", "Not sure", (f"Last heard {ago(age)}, and nobody has seen it pass on a packet in 24 hours. On average it "
-                                          f"announces itself only every {span(usual)}, so this can still be normal.")
+        if usual and age <= 2 * usual:                 # only for the rarest announcers, whose rhythm is longer than we wait
+            return "unsure", "Not sure", f"Last heard {ago(age)}. It announces itself only about every {span(usual)}, so this can still be normal."
         return "unsure", "Not sure", f"Last heard {ago(age)}. That is longer than usual, but too early to call it down.{usual_text}"
     if age > LONG:
         if usual is None:
@@ -348,6 +358,44 @@ def availability(spans, first, last):
     for a, b, state in spans:
         got[state if state in got else "unknown"] += max(0, min(b, last) - max(a, first))
     return got if any(got.values()) else None
+
+
+def silences(hours, now, crowd):
+    """Long gaps of a relay that is otherwise heard nearly every hour: [{"from", "to", "hours", "usual", "share"}], oldest first. Only gaps that are over.
+    hours: [{"t", "n"}] of 7 days. crowd: (read at, [set of hours other busy relays were heard]); a gap they share is a fault in the listening."""
+    read, others = crowd
+    heard = {int(x["t"]) // HOUR for x in hours or [] if x["n"] and x["t"] <= now}
+    if len(heard) < 24 or len(others) < 3:
+        return []
+    first, last, runs, start = min(heard), max(heard), [], None
+    for i in range(first, last + 1):
+        if i not in heard:
+            start = i if start is None else start
+        elif start is not None:
+            runs.append((start, i))
+            start = None
+    usual = max((b - a for a, b in runs if b - a < 4), default=0)
+    long = [(a, b) for a, b in runs if b - a >= max(4, 2 * usual)]
+    rest = last + 1 - first - sum(b - a for a, b in long)
+    if len(heard) < 0.8 * rest:
+        return []                                       # it is often quiet for an hour or two: a gap says little
+    out = []
+    for a, b in long:
+        known = [i for i in range(a, b) if (i + 1) * HOUR <= read]
+        if 2 * len(known) >= b - a and sum(i in o for i in known for o in others) >= 0.6 * len(known) * len(others):
+            out.append({"from": a * HOUR, "to": b * HOUR, "hours": b - a, "usual": usual, "share": round(100 * len(heard) / rest)})
+    return out
+
+
+def overlay(spans, gaps):
+    """What we wrote down at the time, corrected by what we know now: a proven long silence was no working time."""
+    for g in gaps:
+        cut = []
+        for a, b, state in spans:
+            x, y = max(a, g["from"]), min(b, g["to"])
+            cut += [(a, b, state)] if x >= y else [p for p in ((a, x, state), (x, y, "down"), (y, b, state)) if p[0] < p[1]]
+        spans = cut
+    return spans
 
 
 # ---------- routes ----------

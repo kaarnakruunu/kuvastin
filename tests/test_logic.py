@@ -29,7 +29,11 @@ def relay(age, relayed=0, count=100, days=30, **more):
 @pytest.mark.parametrize("node,feed,alive,want", [
     (relay(600, 50), None, True, "up"),
     (relay(600, 0), None, True, "up"),
-    (relay(12 * 3600, 0, count=24), None, True, "unsure"),        # announces every 30 h: 12 h of silence proves nothing
+    (relay(12 * 3600, 0, count=24), None, True, "up"),            # announces every 30 h: 12 h of silence is normal
+    (relay(35 * 3600, 0, count=24), None, True, "up"),
+    (relay(37 * 3600, 0, count=24), None, True, "unsure"),        # 36 h is the most we wait
+    (relay(5 * 3600, 0, count=360), None, True, "unsure"),        # announces every 2 h
+    (relay(5 * 3600, 0, count=2), None, True, "unsure"),          # rhythm unknown: 3 h
     (relay(5 * logic.DAY, 0), None, True, "down"),
     (relay(5 * logic.DAY, 0), None, False, "unknown"),            # neighbours silent too: do not blame this one
     (relay(5 * logic.DAY, 0), None, None, "unknown"),
@@ -459,3 +463,41 @@ def test_a_short_id_seen_abroad_is_no_sign_of_life():
     assert status() == status(last_certain_relay=iso(NOW - 2 * logic.DAY)) == "unsure"
     assert status(last_certain_relay=iso(NOW - 60)) == "up"
     assert logic.merge({"fi": home | {"relay_count_24h": 0}, "ee": abroad}, homes)["relay_count_24h"] == 0
+
+
+def quiet(gap, other=(), last=0):
+    """A week of hourly counts with one gap in the middle and single empty hours."""
+    base = NOW // 3600 - 167
+    return [{"t": (base + i) * 3600, "n": 3} for i in range(168 - last) if not 100 <= i < 100 + gap and i not in other]
+
+
+def test_long_silence_needs_a_steady_relay_and_a_working_listener():
+    everybody = (NOW, [{x["t"] // 3600 for x in quiet(0)}] * 5)
+    got = logic.silences(quiet(10, (20, 50, 51)), NOW, everybody)
+    assert [(g["hours"], g["usual"], g["share"]) for g in got] == [(10, 2, 98)] and got[0]["to"] - got[0]["from"] == 36000
+    assert logic.silences(quiet(3), NOW, everybody) == []
+    assert logic.silences(quiet(10), NOW, (NOW, [{x["t"] // 3600 for x in quiet(10)}] * 5)) == []        # nobody was heard: the listening failed
+    assert logic.silences(quiet(10), NOW, (NOW - 100 * 3600, everybody[1])) == []                          # the others not read since
+    assert logic.silences(quiet(10, range(0, 90, 2)), NOW, everybody) == []                               # often quiet anyway
+    assert logic.silences(quiet(0, last=10), NOW, everybody) == [] == logic.silences([], NOW, everybody)   # not over yet
+    spans = logic.overlay([(0, got[0]["to"] + 50, "up")], got)
+    assert [x[2] for x in spans] == ["up", "down", "up"] and logic.availability(spans, 0, NOW)["down"] == 36000
+
+
+def test_counts_come_from_the_relays_own_server():
+    v = {"fi": relay(60, 10, unscoped_relay_count_24h=9, public_key="aa", lat=60.2, lon=24.9), "ee": relay(60, 100, unscoped_relay_count_24h=20, public_key="aa", lat=60.2, lon=24.9, last_certain_relay=iso(NOW - 60))}
+    n = logic.merge(v, {"fi": ("FI",), "ee": ("EE",)})
+    assert (n["relay_count_24h"], n["unscoped_relay_count_24h"]) == (10, 9)
+    v["fi"]["relay_count_24h"] = v["fi"]["unscoped_relay_count_24h"] = 0
+    assert logic.merge(v, {"fi": ("FI",), "ee": ("EE",)})["relay_count_24h"] == 1             # certain abroad: at least one
+
+
+def test_an_older_database_gets_the_new_columns(tmp_path):
+    import sqlite3
+    db = sqlite3.connect(tmp_path / "old.db")
+    db.execute("CREATE TABLE node_day(key TEXT, day TEXT, polls INTEGER, good INTEGER, bad INTEGER, relayed INTEGER, links INTEGER, noise REAL, battery INTEGER, PRIMARY KEY(key, day))")
+    db.execute("INSERT INTO node_day VALUES('a','2026-12-01',1,1,0,5,2,NULL,4000)")
+    db.commit(); db.close()
+    for _ in range(2):
+        s = Store(tmp_path / "old.db")
+    assert s.rows("SELECT relayed,battery,battery_low,clock,unmarked FROM node_day") == [{"relayed": 5, "battery": 4000, "battery_low": None, "clock": None, "unmarked": None}]

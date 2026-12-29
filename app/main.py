@@ -19,7 +19,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import VERSION, api, card, detail, drive, ground, insight, logic, own, plan
+from . import VERSION, api, card, daily, detail, drive, ground, insight, logic, own, plan
 from .collector import MACHINE_CHANNELS, Collector
 from .sources import MAIN, SOURCES
 from .store import Store
@@ -37,12 +37,12 @@ def finnish(*keys):
 
 survey = ground.Survey(collector.store, finnish)
 owners = own.Owners(collector.store)
-peers, drives = insight.Peers(collector), drive.Drives(collector)
+peers, drives, signals = insight.Peers(collector), drive.Drives(collector), daily.Signals(collector)
 
 
 @contextlib.asynccontextmanager
 async def lifespan(_):
-    tasks = [asyncio.create_task(x) for x in (collector.run(), own_follow(), peers.follow(), survey.follow(known_links), *(collector.follow(s) for s in SOURCES if s != MAIN), *(collector.crawl(s.id) for s in SOURCES.values() if s.pause))]
+    tasks = [asyncio.create_task(x) for x in (collector.run(), own_follow(), peers.follow(), signals.follow(), survey.follow(known_links), *(collector.follow(s) for s in SOURCES if s != MAIN), *(collector.crawl(s.id) for s in SOURCES.values() if s.pause))]
     yield
     for task in tasks:
         task.cancel()
@@ -117,6 +117,17 @@ def slim(n, seen=None, status=None, headline=None):
             "lat": n.get("lat") if n["role"] != "companion" else None, "lon": n.get("lon") if n["role"] != "companion" else None}
 
 
+def unmarked():
+    """Per country: how much of what its working relays passed on in 24 hours carried no region, in %."""
+    total = {}
+    for n in collector.nodes.values():
+        if n["role"] in ("repeater", "room") and n["status"] == "up" and n.get("relay_count_24h"):
+            t = total.setdefault(n["country"], [0, 0])
+            t[0] += n.get("unscoped_relay_count_24h") or 0
+            t[1] += n["relay_count_24h"]
+    return {k: {"without": a, "all": b, "percent": round(100 * a / b)} for k, (a, b) in total.items() if k in logic.COUNTRIES and b >= 1000}
+
+
 @app.get("/api/overview")
 def overview():
     names = Counter(n["name"].strip().lower() for n in collector.nodes.values() if n["role"] == "companion")
@@ -140,11 +151,11 @@ def overview():
         s = stations.setdefault(o.get("iata") or "?", {"all": 0, "live": 0})
         s["all"] += 1
         s["live"] += time.time() - (logic.ts(o.get("last_seen")) or 0) < 1800
-    events = collector.store.rows("SELECT t,key,kind,text FROM event WHERE kind IN ('status-down','new','moved','restarted','firmware','renamed') ORDER BY t DESC LIMIT 300")
+    events = collector.store.rows("SELECT t,key,kind,text FROM event WHERE kind IN ('status-down','new','moved','restarted','power','firmware','renamed') ORDER BY t DESC LIMIT 300")
     for e in events:
         e["name"] = collector.nodes.get(e["key"], {}).get("name", e["key"][:8])
     events = [e for e in events if collector.nodes.get(e["key"], {}).get("country") == "FI"][:40]
-    return {**state(), "nodes": nodes, "chat": chat, "stations": stations, "events": events, "servers": servers(), "registration": registration()}
+    return {**state(), "nodes": nodes, "chat": chat, "stations": stations, "events": events, "servers": servers(), "registration": registration(), "unmarked": unmarked()}
 
 
 @app.get("/api/events")

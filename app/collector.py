@@ -310,17 +310,20 @@ class Collector:
                 station = self.stations.get(k)
                 n["uptime_secs"] = station.get("uptime_secs") if station else None
                 n["fw"] = station.get("firmware") if station else None
+                n["mv"] = station.get("battery_mv") if station else None
                 if not n.get("gone"):
                     s.db.execute("INSERT OR REPLACE INTO node VALUES(?,?,?,?,?,?,?)",
                                  (k, n["name"], n["role"], status, since, int(now), json.dumps(n)))
                 else:
                     s.db.execute("UPDATE node SET status=?, since=? WHERE key=?", (status, since, k))
                 if relay and not n["blind"]:
-                    s.db.execute("""INSERT INTO node_day VALUES(?,?,1,?,?,?,?,?,?) ON CONFLICT(key,day) DO UPDATE SET polls=polls+1,
+                    passed, skew, mv = n.get("relay_count_24h") or 0, (self.clock.get(k) or {}).get("recentMedianSkewSec"), n["mv"]
+                    unmarked = round(100 * (n.get("unscoped_relay_count_24h") or 0) / passed, 1) if passed else None
+                    s.db.execute("""INSERT INTO node_day(key,day,polls,good,bad,relayed,links,noise,battery,battery_low,clock,unmarked) VALUES(?,?,1,?,?,?,?,?,?,?,?,?) ON CONFLICT(key,day) DO UPDATE SET polls=polls+1,
                         good=good+excluded.good, bad=bad+excluded.bad, relayed=MAX(relayed,excluded.relayed), links=excluded.links,
-                        noise=excluded.noise, battery=excluded.battery""",
-                                 (k, day, status == "up", status == "down", n.get("relay_count_24h") or 0, n["links"],
-                                  station.get("noise_floor") if station else None, station.get("battery_mv") if station else None))
+                        noise=excluded.noise, battery=excluded.battery, battery_low=MIN(COALESCE(battery_low,excluded.battery_low),COALESCE(excluded.battery_low,battery_low)),
+                        clock=COALESCE(excluded.clock,clock), unmarked=excluded.unmarked""",
+                                 (k, day, status == "up", status == "down", passed, n["links"], station.get("noise_floor") if station else None, mv, mv, skew, unmarked))
             self.remember_edges(s, now, fresh)
             for src in fresh:
                 s.set_meta(f"seeded_{src}", now)
@@ -358,6 +361,9 @@ class Collector:
         up, fw = station.get("uptime_secs"), station.get("firmware")
         if up and was.get("uptime_secs") and up < was["uptime_secs"] - 600:
             s.event(now - up, k, "restarted", f"Restarted (it reports being on for only {logic.span(up)}).")
+        mv = station.get("battery_mv")
+        if mv and was.get("mv") and mv < logic.LOW_MV <= was["mv"]:
+            s.event(now, k, "power", f"Supply voltage fell to {mv / 1000:.2f} V. Under {logic.LOW_MV / 1000:.1f} V is low.")
         if fw and was.get("fw") and fw != was["fw"]:
             s.event(now, k, "firmware", f"Firmware changed: {was['fw']} → {fw}.")
 

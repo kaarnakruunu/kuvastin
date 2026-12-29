@@ -113,3 +113,28 @@ def test_nothing_is_kept_before_the_relays_are_known():
         nodes = {}
     with pytest.raises(RuntimeError):
         asyncio.run(drive.Drives(Fake()).latest(24))
+
+
+def test_restarts_and_voltage():
+    day = lambda mv: [{"day": "2026-12-24", "battery": 4000, "battery_low": mv}]
+    others = [0] * 10
+    assert insight.power(day(4000), 2, others, NOW) is None and insight.power(day(4000), 9, others[:3], NOW) is None
+    both, often, low = insight.power(day(2720), 16, others, NOW), insight.power(day(4100), 5, others, NOW), insight.power(day(2720), 0, others, NOW)
+    assert "voltage was low" in both["title"] and "2.72 V on 24 Dec" in both["text"] and often["sure"] == "A hint" and low["measure"]["percent"] == 82
+
+
+def test_packets_without_a_region():
+    fleet = [{"unmarked": x} for x in range(40, 61)]
+    got = lambda a, b: insight.regions({"relay_count_24h": b, "unscoped_relay_count_24h": a}, fleet)
+    assert got(5, 10) is None and got(90, 100)["state"] == "info" and got(50, 100)["state"] == "ok" and got(0, 100)["measure"]["percent"] == 0
+
+
+def test_daily_signal_keeps_only_finished_days():
+    from app import daily
+    noon = daily.midnight(daily.date(NOW)) + 43200
+    x = lambda t, snr: {"timestamp": __import__("datetime").datetime.fromtimestamp(t, daily.dt.timezone.utc).isoformat(), "snr": snr, "observer_id": "AB"}
+    trend = [x(noon - 3 * 86400, 1), x(noon - 86400, 4), x(noon - 86400 + 60, 6), x(noon - 86400 + 90, 5), x(noon, 9), x(noon - 8 * 86400, 9)]
+    got = daily.by_day(trend, noon + 60)
+    assert sorted(v for v in got.values()) == [(1, 1), (3, 5)] and {k[1] for k in got} == {"ab"}
+    capped = [x(noon - 2 * 86400 + i, 2) for i in range(100)] + [x(noon - 86400 + i, 3) for i in range(400)]
+    assert list(daily.by_day(capped, noon + 60).values()) == [(400, 3)] and daily.by_day([], NOW) == {}

@@ -1,6 +1,6 @@
 # How the site decides, and why
 
-Written: 2026-12-27
+Written: 2026-12-27. Updated: 2026-12-29
 
 Every verdict comes from data that others can read too: what CoreScope's listening stations overheard. The rules are in [app/logic.py](../app/logic.py).
 
@@ -8,6 +8,9 @@ Every verdict comes from data that others can read too: what CoreScope's listeni
 |---|---|
 | Alive = announced itself OR passed something on | Announcements alone gave mostly false alarms on another network: https://github.com/Kpa-clawbot/CoreScope/issues/1845 |
 | "Not sure" before "Probably down"; limits follow each relay's own rhythm | The default announcement interval is now up to 47 h, so a quiet day proves nothing |
+| A silence is normal up to twice the relay's usual time between announcements, at least 3 h and at most 36 h | One announcement may go missing. With a flat 3 h, 92 % of the Finnish "Not sure" from 23 to 29 December 2026 ended in "Working"; this rule avoids 72 % of those |
+| A relay heard in at least 80 % of all hours that is then silent for 4 h or more, and at least twice its longest other silence, gets a warning, and the time counts as probably down | Only when other busy relays were heard during those hours; otherwise the listening was at fault. We can say it only afterwards |
+| Restarts: a warning from 3 in 7 days, or when the voltage was under 3.3 V | One or two are usual around an update. CoreScope calls under 3.3 V low |
 | "Probably down" only if its neighbours are still heard | If they are silent too, the listening side may be the fault |
 | No verdict and no alert while CoreScope itself is blind; many relays failing at once sends nothing | Nobody should be told their relay died because a server did |
 | A silent companion is never a fault | It transmits only when its user does |
@@ -15,7 +18,7 @@ Every verdict comes from data that others can read too: what CoreScope's listeni
 | "Too little to judge" for links under 10 packets one way that miss the rule above | Otherwise every rare link would look one-way |
 | Trouble = probably down, hears or is heard badly, wrong clock, or another warning on its page. "Not sure" and "can't tell" are not trouble | They only mean we have to wait. Wrong clocks are kept out of the first view: they are so common that they would hide the rest |
 | "Probably down" needs silence on every server that knows the relay | The Estonian server still heard relays the Finnish one had lost |
-| A server in another country counts a relay as passing on packets only when it is certain which relay it was | Path IDs can be one byte long, and then several relays share one. On 28 December 2026, 115 relays in Denmark and Sweden looked alive only through another server; for 110 of them all it had was a one-byte ID |
+| A server in another country counts a relay as passing on packets only when it is certain which relay it was | Path IDs can be one byte long, and then several relays share one. On 28 December 2026, 115 relays in Denmark and Sweden looked alive only through another server; for 110 of them all it had was a one-byte ID. Such a server's packet count is not used either: it says at most "at least one" |
 | Map: relays closer than 64 px become a number, groups of 3 to 7 fan out with a line to the real place, from zoom 15 nothing is grouped | The usual pattern (Leaflet.markercluster, Google Maps, MapLibre's own example); always fanning out small groups is ours, so names can be read without tapping |
 | Your own relays, and the hops of a route, are never inside a number. The ends of the ten most used links come next, while there is room within 70 px | They are what you came to look for; pushed further they would look like they stand in another town |
 | Critical / important from "who loses every known path without it" | CoreScope's own grade changed from B to C within one day for the same relay |

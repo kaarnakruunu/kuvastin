@@ -120,7 +120,7 @@ class Event(BaseModel):
     time: str = Field(description="When it happened (UTC). Can be earlier than that of an event with a lower id")
     relay: str = Field(description="Public key")
     name: str
-    kind: str = Field(description="For example status-down, status-up, new, moved, renamed, restarted, firmware, scope, gained or lost (a neighbour)")
+    kind: str = Field(description="For example status-down, status-up, new, moved, renamed, restarted, power (low voltage), firmware, scope, gained or lost (a neighbour)")
     text: str
 
 

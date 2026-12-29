@@ -18,6 +18,7 @@ ENOUGH = 20                              # packets a day below which "more than 
 SNR_LIMIT, COMFORT = -10, 10             # dB: where SF8 reception ends, and the spare we call comfortable
 HOPS_MIN, ADVERT_DEFAULT = 500, 47       # packets with a known hop; hours between announcements in current firmware
 WORKING = ("repeater", "room")
+RESTARTS = 3                             # in 7 days: more than an update and a second try explain
 
 
 def windows(hours, now):
@@ -52,6 +53,66 @@ def n_(v):
     return f"{v:,}"
 
 
+def restarts(store, now):
+    """{relay: restarts seen in the last 7 days}. Only listening stations report how long they have been on."""
+    return {r["key"]: r["n"] for r in store.rows("SELECT key, COUNT(*) n FROM event WHERE kind='restarted' AND t>? GROUP BY key", now - 7 * logic.DAY)}
+
+
+def hour(t):
+    d = dt.datetime.fromtimestamp(t, HELSINKI)
+    return f"{d.day} {d:%b}, {d:%H:%M}"
+
+
+def silence(gaps, now):
+    if not gaps:
+        return None
+    g, ref = gaps[-1], max(1, gaps[-1]["usual"])
+    return item("warn" if now - g["to"] < 3 * logic.DAY else "info", f"It was silent for {g['hours']} hours",
+                f"Nothing was heard from it between {hour(g['from'])} and {hour(g['to'])}, to the nearest hour. In the rest of the week it was heard in {g['share']} % of all hours and was never quiet for more than {logic.plural(ref, 'hour')}.",
+                "Fairly sure", "Other busy relays were heard during those hours, so the listening worked. It cannot tell a relay that was off from one whose radio was stuck.",
+                "If you did not switch it off, look at the power first: a weak battery or a loose plug. Then see below whether its clock is still right.",
+                now=g["hours"], ref=ref, ref_label="its longest other silence", percent=round(100 * g["hours"] / ref), says="far from normal", unit="h")
+
+
+def power(days, count, others, now):
+    """Voltage and restarts together: either alone can be harmless."""
+    since = dt.datetime.fromtimestamp(now - 7 * logic.DAY, HELSINKI).date().isoformat()
+    seen = [(v, d["day"]) for d in days if d["day"] >= since and (v := d.get("battery_low") or d.get("battery"))]
+    low, day = min(seen, default=(None, None))
+    weak = low is not None and low < logic.LOW_MV
+    if count < RESTARTS and not weak or len(others) < 5:
+        return None
+    middle = round(statistics.median(others))
+    text = (f"It restarted {logic.plural(count, 'time')} in 7 days." if count else "It did not restart in 7 days.") + f" The middle one of {len(others)} Finnish listening stations: {middle}."
+    if weak:
+        text += f" Its lowest supply voltage was {low / 1000:.2f} V on {dt.date.fromisoformat(day):%-d %b}; under {logic.LOW_MV / 1000:.1f} V is low."
+    if count >= RESTARTS:
+        return item("warn", "It restarts often, and its voltage was low" if weak else "It restarts often", text, "Fairly sure" if weak else "A hint",
+                    "A weak battery or a poor supply makes a relay start again and again." + ("" if weak else " Its voltage looked fine, so updates or tests by the owner may explain it too."), "If that was not you: check the battery, the charger and the cable. After each restart, check the clock.",
+                    now=count, ref=middle, ref_label="", percent=rank(count, others), says="far more than usual", unit="restarts", scale="rank")
+    return item("warn", "Its voltage was low", text, "A hint", "On USB power without a battery this number means little. On a battery, it was nearly empty: MeshCore will not even start several boards below 3.3 V.", "If it runs on a battery, charge or replace it before it goes silent.",
+                now=low / 1000, ref=logic.LOW_MV / 1000, ref_label="the low limit", percent=round(100 * low / logic.LOW_MV), says="too low for a battery", unit="V")
+
+
+def unmarked(n):
+    """Share of the packets it passed on that carried no region, in %."""
+    passed = n.get("relay_count_24h") or 0
+    return 100 * (n.get("unscoped_relay_count_24h") or 0) / passed if passed >= ENOUGH else None
+
+
+def regions(n, fleet):
+    mine, others = unmarked(n), [x["unmarked"] for x in fleet if x.get("unmarked") is not None]
+    if mine is None or len(others) < 20:
+        return None
+    mine, middle = round(mine), round(statistics.median(others))
+    much = mine > middle + 15
+    return item("info" if much else "ok", "Much of what it passes on has no region" if much else "Few packets without a region" if mine < 25 else "Packets without a region: as at most relays",
+                f"{mine} % of what it passed on in 24 hours carried no region. For the middle Finnish relay it is {middle} %.", "Fairly sure",
+                "A packet with the region #fi stays with relays that accept #fi. One without spreads from relay to relay wherever it is let through, also abroad, and takes air time from others.",
+                "The senders choose this in their app, not you. You can limit how far such packets go: log in and run set flood.max.unscoped 3. Do not use 0 lightly: it drops the messages of everybody who has set no region." if much else None,
+                now=mine, ref=middle, ref_label="the middle relay", percent=mine, says="more than most" if much else "less than most" if mine < middle - 15 else "typical", unit="%", scale="share")
+
+
 def load(hours, now, peers):
     c = change(hours, now)
     if not c:
@@ -61,7 +122,7 @@ def load(hours, now, peers):
     middle = round(statistics.median(mesh)) if len(mesh) >= 5 else None
     also = sum((x >= 40) if pct > 0 else (x <= -40) for x in mesh)
     others = "" if middle is None else f" The middle one of {len(mesh)} other busy Finnish relays: {'no change' if not middle else f'{middle:+d} %'}."
-    text = f"{n_(today)} packets in the last 24 hours. Usual for it is {n_(usual)}, the middle of the six days before.{others}"
+    text = f"{n_(today)} packets from it, through it or to it in the last 24 hours. Usual for it is {n_(usual)}, the middle of the six days before.{others}"
     kw = {"now": today, "ref": usual, "ref_label": "its usual", "percent": pct, "unit": "packets"}
     if abs(pct) < 40:
         return item("ok", "A normal day for it", text, "Sure", "It is compared with its own last six days.", **kw, says="normal: days often differ by up to 40 %")
@@ -184,10 +245,10 @@ def identity(key, size, relays):
     for r in relays:
         seen[r["key"][:2 * size]] = seen.get(r["key"][:2 * size], 0) + 1
     shared = round(100 * sum(v for v in seen.values() if v > 1) / max(1, len(relays)))
-    text = f"Relays sign the path of a message with the first {logic.plural(size, 'byte')} of their key, here {key[:2 * size].upper()}."
+    text = f"A packet lists the relays it passed by the first bytes of their keys. With {logic.plural(size, 'byte')}, as this relay sets for its own announcements, it is {key[:2 * size].upper()}."
     if same:
         return item("warn", f"It shares its ID with {logic.plural(len(same), 'relay')}", f"{text} {', '.join(r['name'] for r in same[:3])} {'has' if len(same) == 1 else 'have'} the same. Of {len(relays)} active Finnish relays, {shared} % share theirs at this length.", "Sure", "Both keys are known.",
-                    f"{'Change to 2 bytes: log in and run: set path.hash.mode 1' if size == 1 else 'Harmless if they are far apart. If close, a new key for one of them helps'}.", now=len(same), ref=0, ref_label="best", percent=shared, says="paths through it can be read wrongly", unit="others", scale="none")
+                    f"{'For its own announcements, log in and run: set path.hash.mode 1. For messages, each sender sets 2 bytes in the app' if size == 1 else 'Harmless if they are far apart. If close, a new key for one of them helps'}.", now=len(same), ref=0, ref_label="best", percent=shared, says="paths through it can be read wrongly", unit="others", scale="none")
     return item("ok", "Its ID is its own", f"{text} None of the other {len(relays) - 1} active Finnish relays has the same; {shared} % of them share one at this length.", "Sure", "Relays nobody has heard yet, or foreign ones, could still share it.", None, now=0, ref=0, ref_label="", percent=shared, says="good: paths through it are read correctly", unit="", scale="none")
 
 
@@ -215,7 +276,7 @@ def fleet(c):
         mine, back = heard.get(k, {}), {a: x[k] for a, x in heard.items() if k in x}
         both = {a: mine[a] + back[a] for a in mine if a in back and min(mine[a], back[a]) >= 10}
         kms = [apart((n["lat"], n["lon"]), (c.nodes[a]["lat"], c.nodes[a]["lon"])) for a in both if a in c.nodes and logic.has_position(c.nodes[a]) and logic.has_position(n)]
-        out.append({"key": k, "relayed": n.get("relay_count_24h") or 0, "adverts": n.get("flood_advert_count_7d"), "lean": lean(both), "km": statistics.median(kms) if len(kms) >= 3 else None})
+        out.append({"key": k, "relayed": n.get("relay_count_24h") or 0, "adverts": n.get("flood_advert_count_7d"), "lean": lean(both), "km": statistics.median(kms) if len(kms) >= 3 else None, "unmarked": unmarked(n)})
     return out
 
 
@@ -252,6 +313,10 @@ class Peers:
         if rows:
             self.rows, self.t = rows, time.time()
 
+    def crowd(self, key):
+        """When the others were read, and the hours each of them was heard."""
+        return self.t, [{x["t"] // logic.HOUR for x in r["hours"] if x["n"]} for r in self.rows if r["key"] != key]
+
     def without(self, key, now):
         """The others, all judged at the moment they were read."""
         out = []
@@ -265,13 +330,18 @@ class Peers:
 ORDER = {"bad": 0, "warn": 1, "info": 2, "ok": 3}
 
 
-def conclusions(c, peers, n, link_rows, hours, listeners, hop):
+def conclusions(c, peers, n, link_rows, hours, listeners, hop, days=(), gaps=()):
     if n.get("country") != "FI" or n["status"] == "down" or n.get("gone"):
         return []                                                       # the comparison relays are Finnish; a dead relay needs its verdict, not these
     now, crowd = time.time(), fleet(c)
     others = [x for x in crowd if x["key"] != n["key"]]
     peer = peers.without(n["key"], now)
     active = [x for x in c.nodes.values() if x["role"] in WORKING and x.get("country") == "FI" and not x.get("gone") and x["headline"] != "Long silent"]
-    found = [load(hours, now, peer), signal(listeners), hop_limit(histogram(hop), peer), adverts(n.get("flood_advert_count_7d"), others), reliance(link_rows, others),
-             place(n.get("relay_count_24h") or 0, others), position(n, link_rows, others), quiet_time(hours, now), identity(n["key"], n.get("hash_size"), active)]
+    day = load(hours, now, peer)
+    if day and day["title"] == "A normal day for it" and gaps and gaps[-1]["to"] > now - logic.DAY:
+        day["title"] = "A normal number of packets, despite the silence"
+    counts = restarts(c.store, now)
+    stations = [counts.get(k, 0) for k, st in c.stations.items() if k != n["key"] and st.get("uptime_secs") and (c.nodes.get(k) or {}).get("country") == "FI"]
+    found = [silence(gaps, now), power(days, counts.get(n["key"], 0), stations, now) if n["key"] in c.stations else None, day, signal(listeners), hop_limit(histogram(hop), peer), adverts(n.get("flood_advert_count_7d"), others), reliance(link_rows, others),
+             place(n.get("relay_count_24h") or 0, others), position(n, link_rows, others), regions(n, others), quiet_time(hours, now), identity(n["key"], n.get("hash_size"), active)]
     return sorted((x for x in found if x), key=lambda x: ORDER[x["state"]])

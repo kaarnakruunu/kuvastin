@@ -7,6 +7,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS node(key TEXT PRIMARY KEY, name TEXT, role TEXT, status TEXT, since INTEGER, saved INTEGER, json TEXT);
 CREATE TABLE IF NOT EXISTS node_day(key TEXT, day TEXT, polls INTEGER, good INTEGER, bad INTEGER, relayed INTEGER, links INTEGER,
   noise REAL, battery INTEGER, PRIMARY KEY(key, day));
+CREATE TABLE IF NOT EXISTS signal_day(key TEXT, day TEXT, station TEXT, n INTEGER, snr REAL, PRIMARY KEY(key, day, station));
 CREATE TABLE IF NOT EXISTS event(id INTEGER PRIMARY KEY, t INTEGER, key TEXT, kind TEXT, text TEXT);
 CREATE INDEX IF NOT EXISTS event_key ON event(key, t);
 CREATE TABLE IF NOT EXISTS edge(a TEXT, b TEXT, first INTEGER, last INTEGER, PRIMARY KEY(a, b));
@@ -28,12 +29,21 @@ CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
 """
 
 
+# Added after the first release: name and type, for databases made before.
+NEWER = {"node_day": {"battery_low": "INTEGER", "clock": "REAL", "unmarked": "REAL"}}
+
+
 class Store:
     def __init__(self, path):
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(SCHEMA)
+        for table, columns in NEWER.items():
+            have = {r["name"] for r in self.db.execute(f"PRAGMA table_info({table})")}
+            for name, kind in columns.items():
+                if name not in have:
+                    self.db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
         self.lock = threading.RLock()
 
     def rows(self, sql, *args):

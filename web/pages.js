@@ -10,6 +10,7 @@ import { bearing, side } from "./geo.js";
 
 const link = (n) => (n.key ? `#/node/${n.key}` : `#/person/${encodeURIComponent(n.name)}`);
 const WRONG = { hearing: "trouble hearing or being heard", clock: "wrong clock", other: "worth a look" };
+const LAND = { EE: "Estonia", LV: "Latvia", LT: "Lithuania", SE: "Sweden", NO: "Norway", DK: "Denmark", IS: "Iceland" };
 const ALARM = { up: 1, unsure: 1, down: 1, unknown: 1, quiet: 1 };
 
 function radioRow(n, extra) {
@@ -44,6 +45,10 @@ export async function home() {
       h("div", { class: "counts" }, [["down", "down", "circle-x", "probably down"], ["oneway", "warn", "arrow-right", "one-way links"], ["through", "warn", "ear-off", "hard to hear, or hard of hearing"], ["clock", "warn", "clock", "clock wrong"]].map(([k, s, ico, label]) =>
         h("a", { href: `#/map?view=trouble&kind=${k}&area=FI` }, h("strong", { class: "num" }, String(k === "oneway" ? single : wrong(k === "through" ? "hearing" : k))), h("span", { class: "row small" }, h("span", { class: `dot s-${s}` }, icon(ico)), label)))),
       h("p", { class: "small quiet", style: "margin-top:var(--s2)" }, "One-way link: a relay gets through to another, but hardly anything comes back, so answers get lost. Choose a number to see the places on the map.")),
+    o.unmarked?.FI && section("globe", "Messages without a region", null, h("div", { class: "sheet pad stack" },
+      h("p", {}, h("b", {}, `${o.unmarked.FI.percent} %`), ` of the packets Finnish relays passed on in 24 hours carried no region (${o.unmarked.FI.without.toLocaleString("en")} of ${o.unmarked.FI.all.toLocaleString("en")}).`),
+      h("p", { class: "small quiet" }, "To compare: ", Object.entries(o.unmarked).filter(([k]) => k !== "FI").sort((a, b) => a[1].percent - b[1].percent).map(([k, x]) => `${LAND[k] || k} ${x.percent} %`).join(", "), ". Lower is better."),
+      h("p", { class: "small" }, h("b", {}, "Why it matters: "), "a message marked #fi stays with relays that accept #fi. One without a region spreads wherever it is let through, also abroad, and takes air time from others. ", h("b", {}, "What to do: "), "set the region #fi in your app."))),
     h("div", { class: "two" },
       section("map-pin", p ? `Relays near ${p.label}` : "Relays near you", p ? null : "Choose your place to see which relays you could reach, and whether they work.",
         near.length ? h("ul", { class: "sheet list" }, near.map((n) => radioRow(n, `${n.km < 10 ? n.km.toFixed(1) : Math.round(n.km)} km away. ${n.headline}, heard ${ago(n.seen)}.`))) : null,
@@ -71,7 +76,7 @@ function finder(o) {
 }
 
 const EVENT = { "status-up": "up", "status-down": "down", "status-unsure": "unsure", "status-unknown": "unknown" };
-const EVENT_ICON = { new: "sparkles", renamed: "info", "renamed-radio": "info", moved: "map-pin", scope: "globe", restarted: "power", firmware: "cpu", gained: "arrow-left-right", lost: "circle-minus" };
+const EVENT_ICON = { new: "sparkles", renamed: "info", "renamed-radio": "info", moved: "map-pin", scope: "globe", restarted: "power", power: "battery-medium", firmware: "cpu", gained: "arrow-left-right", lost: "circle-minus" };
 function eventRow(e, named) {
   return h("li", { class: "check" }, EVENT[e.kind] ? dot(EVENT[e.kind]) : h("span", { class: "dot s-info" }, icon(EVENT_ICON[e.kind] || "info")),
     h("div", {}, named && h("a", { href: `#/node/${e.key}` }, e.name), named && ": ", e.text, h("div", { class: "small quiet" }, full(e.t))));
@@ -98,7 +103,7 @@ async function radio(n) {
     // The worst news comes first: a failed check goes above our conclusions, otherwise the conclusions lead.
     ...((parts) => (Math.min(...n.checks.map(WORST)) < Math.min(9, ...(n.told || []).map(WORST)) && n.checks.some((c) => ["bad", "warn"].includes(c.state)) ? parts.reverse() : parts))([
       n.told?.length ? section("sparkles", "What this tells us", "Our own reading of the numbers, always against something: the mark on each bar is what we compare with.", insights(n.told)) : null,
-      section("eye", "What we checked", null, h("ul", { class: "sheet list" }, [...n.checks].sort((a, b) => WORST(a) - WORST(b)).map((c) => checkRow(c, tips, companion)))),
+      section("eye", "What we checked", null, ...checked(n.checks, tips, companion)),
     ]),
     !companion && n.uptime && section("gauge", "How much of the time it has worked", null, uptime(n.uptime, n.hours)),
     section("activity", "The last 7 days, hour by hour", companion ? "Each square is one hour. A companion only shows up when you send something, so empty squares are normal." : "Each square is one hour. Coloured means the mesh heard something from this relay or through it. A long empty stretch is worth a look.",
@@ -130,12 +135,19 @@ function checkRow(c, tips, companion) {
     LOOK.has(c.state) ? normal(c) : h("details", {}, h("summary", { class: "small" }, "What is normal"), normal(c)),
     help.length ? h("details", {}, h("summary", {}, `What you can do (${help.length})`), help.map(tipBody)) : null));
 }
+// What needs a look is open. The rest is one tap away, named, so the page stays short.
+function checked(checks, tips, companion) {
+  const rows = (list) => h("ul", { class: "sheet list" }, list.map((c) => checkRow(c, tips, companion)));
+  const look = checks.filter((c) => LOOK.has(c.state)).sort((a, b) => WORST(a) - WORST(b)), rest = checks.filter((c) => !LOOK.has(c.state));
+  if (companion || rest.length < 4) return [rows([...look, ...rest])];
+  return [look.length ? rows(look) : null, h("details", { class: "sheet pad more" }, h("summary", {}, dot("ok"), h("span", {}, h("b", {}, look.length ? `${rest.length} more with nothing to do` : `All ${rest.length} checks: nothing to do`), h("span", { class: "small quiet" }, ` ${rest.map((c) => c.title).join(", ")}`))), rows(rest))];
+}
 const tipBody = (t) => h("div", { class: "help" }, h("b", {}, t.title), h("p", {}, t.text), h("p", {}, h("b", {}, "Do this: "), t.do), sourceLine(t));
 const sourceLine = (t) => h("p", { class: "small quiet" }, t.confirmed ? "" : "One person's report, not confirmed. ", "Source: ", h("a", { href: t.source_url, target: "_blank", rel: "noopener" }, t.source_kind), t.source_date ? `, ${t.source_date}` : "", t.affects ? `. Affects: ${t.affects}` : "", t.status && t.status !== "n/a" ? `. Status: ${t.status}` : "", ".", t.quote ? h("span", {}, " It says: “", h("q", { class: "plain" }, t.quote), "”") : "");
 
 function events(n) {
   if (!n.events?.length) return h("p", { class: "quiet" }, "Nothing has changed since we started watching. That is good news.");
-  const shown = n.events.slice(0, 12), rest = n.events.slice(12);
+  const shown = n.events.slice(0, 5), rest = n.events.slice(5);
   return h("div", { class: "sheet" }, h("ul", { class: "list" }, shown.map((e) => eventRow(e))), rest.length ? h("details", { style: "padding:0 var(--s4)" }, h("summary", {}, `${rest.length} older`), h("ul", { class: "list" }, rest.map((e) => eventRow(e)))) : null);
 }
 
@@ -153,15 +165,26 @@ function relayParts(n) {
     section("network", "Who it talks to", "A link counts as working both ways only when both ends have heard each other at least 10 times. Hearing someone does not mean they hear you.",
       n.links.length ? [placed(n) && near.length ? nodeMap(n, near) : null,
         h("div", { class: "key" }, h("span", {}, h("span", { class: "stroke" }), "both ways"), oneKey(), h("span", {}, h("span", { class: "stroke dash" }), "too little to judge"), near.some((l) => l.hill?.kind === "maybe") && hillKey(near.map((l) => l.hill)), ownKey(), h("span", {}, "In = packets this relay heard from the neighbour, out = packets the neighbour heard from it, 7 days.")),
-        h("div", { class: "sheet", style: "margin-top:var(--s3)" }, table(["Neighbour", "Distance", "In / out"], n.links.map((l) => [h("span", {}, dot(l.status), " ", h("a", { href: link(l) }, l.name), h("br"), h("span", { class: "tag" }, l.way === "in" || l.way === "out" ? dot("warn") : null, icon(way[l.way][0]), way[l.way][1])), l.km == null ? "?" : h("span", {}, `${l.km.toFixed(1)} km`, hillNote(l), placed(l) && placed(n) ? h("span", { class: "small quiet" }, h("br"), side(bearing(n, l)), h("br"), terrain(n, l)) : ""), `${l.hears.toLocaleString("en")} / ${l.heard.toLocaleString("en")}`]), [1, 2], 10)), placed(n) && near.length ? h("p", { class: "small quiet", style: "margin-top:var(--s2)" }, "Terrain shows whether hills are in the way between the two. “May play a part” is presumed: calculated for weak links only, with an assumed antenna height unless somebody has given the real one. Open Terrain to give it.") : null]
+        h("div", { class: "sheet", style: "margin-top:var(--s3)" }, table(["Neighbour", "Distance", "In / out"], n.links.map((l) => [h("span", {}, dot(l.status), " ", h("a", { href: link(l) }, l.name), h("br"), h("span", { class: "tag" }, l.way === "in" || l.way === "out" ? dot("warn") : null, icon(way[l.way][0]), way[l.way][1])), l.km == null ? "?" : h("span", {}, `${l.km.toFixed(1)} km`, hillNote(l), placed(l) && placed(n) ? h("span", { class: "small quiet" }, h("br"), side(bearing(n, l)), h("br"), terrain(n, l)) : ""), `${l.hears.toLocaleString("en")} / ${l.heard.toLocaleString("en")}`]), [1, 2], 5)), placed(n) && near.length ? h("p", { class: "small quiet", style: "margin-top:var(--s2)" }, "Terrain shows whether hills are in the way between the two. “May play a part” is presumed: calculated for weak links only, with an assumed antenna height unless somebody has given the real one. Open Terrain to give it.") : null]
         : h("p", { class: "quiet" }, "CoreScope has not been able to name any neighbour with certainty in the last 7 days.")),
     n.routes.length ? section("route", "Busiest routes through it", `The paths packets took most often, out of ${n.route_total ?? n.routes.length} seen.`, h("ul", { class: "sheet list" }, n.routes.slice(0, 5).map((r) => h("li", { class: "item" }, h("span", { class: "grow" }, r.hops.map((x, k) => [k ? h("span", { class: "quiet" }, " → ") : null, x.key === n.key ? h("b", {}, x.name) : x.key ? h("a", { href: `#/node/${x.key}` }, x.name) : x.name])), h("span", { class: "num quiet small" }, plural(r.n, "packet")))))) : null,
     n.listeners.length ? section("satellite-dish", "How well stations hear it", "Signal compared with noise, higher is better. LoRa works even below 0 dB: at the Finnish settings (SF8) the usual limit is about −10 dB, so values near it have little to spare. A steady drop points to the antenna, its cable or water.",
-      h("div", { class: "sheet" }, table(["Station", "Now", "Earlier this week", "Packets"], n.listeners.map((l) => [h("a", { href: `#/node/${l.key}` }, l.name), h("span", {}, snr(l.now ?? l.snr), l.now != null && l.before != null && l.now - l.before <= -3 ? h("span", { class: "tag s-warn" }, " ", dot("warn"), "weaker") : ""), snr(l.before), String(l.count)]), [1, 2, 3]))) : null,
+      h("div", { class: "sheet" }, table(["Station", "Now", "Earlier this week", "Packets"], n.listeners.map((l) => [h("a", { href: `#/node/${l.key}` }, l.name), h("span", {}, snr(l.now ?? l.snr), l.now != null && l.before != null && l.now - l.before <= -3 ? h("span", { class: "tag s-warn" }, " ", dot("warn"), "weaker") : ""), snr(l.before), String(l.count)]), [1, 2, 3])), kept(n.signals)) : null,
     n.clock.length > 2 ? section("clock", "Its clock", "A flat line near zero is good. A sudden drop usually means it lost power, because many boards forget the time then. After a drop, radios that know this relay ignore its announcements until the clock is set.", h("div", { class: "sheet pad" }, line(n.clock, { label: "Seconds ahead (+) or behind (−)", unit: "s" }))) : null,
     n.noise?.length > 2 ? section("audio-lines", "Radio noise around it, 24 hours", "Lower is quieter. A step up that stays often means a new noisy device nearby, such as a power supply or LED lamp.", h("div", { class: "sheet pad" }, line(n.noise.map((v, k) => ({ v, t: n.read - 86400 + 86400 * (k + 1) / n.noise.length })), { label: "Noise floor", unit: "dBm" }))) : null,
     n.days.length || n.hours?.length ? section("history", "Day by day", "Packets and hours come from CoreScope, which keeps 7 days. This site adds its own checks every 5 minutes and the number of neighbours, from the day it began to watch.", daily(n.days, n.hours)) : null,
   ];
+}
+
+// CoreScope forgets signals after 7 days; this site keeps the middle one of each day, so that a move or a new antenna can be judged later.
+function kept(stations) {
+  const days = [...new Set((stations || []).flatMap((x) => x.days.map((d) => d.day)))].sort().reverse();
+  if (!days.length) return h("p", { class: "small quiet lead" }, "From tomorrow on, this site also keeps the signal of each day. CoreScope forgets it after 7 days.");
+  const at = (x, k) => x.days.find((d) => d.day === k), noon = (k) => Date.parse(`${k}T12:00:00Z`) / 1000, best = stations[0];
+  return h("div", { class: "stack after" }, h("h3", {}, "Day by day, kept by this site"),
+    h("p", { class: "small quiet" }, "The middle signal of each finished day, in dB. Compare the days before and after you move the antenna: 3 dB more is twice the strength. In brackets: packets measured, 500 a day at most."),
+    best.days.length >= 5 ? h("div", { class: "sheet pad" }, line(best.days.map((d) => ({ t: noon(d.day), v: d.snr })), { label: `Signal at ${best.name}`, unit: "dB", digits: 1 })) : null,
+    h("div", { class: "sheet" }, table(["Day", ...stations.map((x) => x.name)], days.map((k) => [day(noon(k)), ...stations.map((x) => { const d = at(x, k); return d ? `${d.snr > 0 ? "+" : ""}${d.snr.toFixed(1)} (${d.n})` : "–"; })]), stations.map((_, i) => i + 1), 4)));
 }
 
 function companionParts(n) {
