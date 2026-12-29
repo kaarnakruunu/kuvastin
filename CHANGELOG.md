@@ -6,6 +6,7 @@ Versions are dates (yyyy.mm.dd plus a letter for more than one release on a day)
 
 - "Not sure" now follows each relay's own rhythm: a silence is normal up to twice its usual time between announcements (3 to 36 hours) instead of a flat 3 hours. In our Finnish history this avoids 72 % of the doubts that ended in "Working". "Probably down" is decided as before.
 - New warnings on a relay's page: a long silence of a relay that is normally heard nearly every hour, and frequent restarts or a low supply voltage.
+- With several silences in a week the longest is told, not the latest, and a restart of this site no longer hides them for some minutes.
 - Such a silence also counts as probably down in the share of time worked.
 - The signal at each listening station is kept day by day, because CoreScope forgets it after 7 days. The clock error and the share of packets without a region are kept too.
 - Packets passed on are counted by the relay's own server only. A server abroad mixed in relays with the same short ID, so some counts were far too high.

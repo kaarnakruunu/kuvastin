@@ -138,3 +138,23 @@ def test_daily_signal_keeps_only_finished_days():
     assert sorted(v for v in got.values()) == [(1, 1), (3, 5)] and {k[1] for k in got} == {"ab"}
     capped = [x(noon - 2 * 86400 + i, 2) for i in range(100)] + [x(noon - 86400 + i, 3) for i in range(400)]
     assert list(daily.by_day(capped, noon + 60).values()) == [(400, 3)] and daily.by_day([], NOW) == {}
+
+
+def test_the_longest_silence_is_told_and_the_others_counted():
+    g = lambda a, h: {"from": NOW - a * 3600, "to": NOW - (a - h) * 3600, "hours": h, "usual": 1, "share": 99}
+    got = insight.silence([g(140, 60), g(20, 5)], NOW)
+    assert got["title"] == "It was silent for 60 hours" and "apart from 1 shorter silence." in got["text"]
+    assert "apart" not in insight.silence([g(20, 5)], NOW)["text"] and insight.silence([], NOW) is None
+
+
+def test_comparison_relays_survive_a_restart(tmp_path):
+    import time
+    from types import SimpleNamespace
+    from app.store import Store
+    c = SimpleNamespace(store=Store(tmp_path / "a.db"))
+    assert insight.Peers(c).crowd("x") == (0, [])
+    c.store.set_meta("peers", {"t": time.time(), "rows": [{"key": "a", "hours": [{"t": 7200, "n": 1}], "hops": {3: 4}}]})
+    again = insight.Peers(c)
+    assert again.crowd("x")[1] == [{2}] and again.rows[0]["hops"] == {3: 4}
+    c.store.set_meta("peers", {"t": time.time() - 90000, "rows": again.rows})
+    assert insight.Peers(c).rows == []

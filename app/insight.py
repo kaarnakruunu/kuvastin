@@ -66,9 +66,10 @@ def hour(t):
 def silence(gaps, now):
     if not gaps:
         return None
-    g, ref = gaps[-1], max(1, gaps[-1]["usual"])
+    g = max(gaps, key=lambda x: (x["hours"], x["to"]))
+    ref, more = max(1, g["usual"]), len(gaps) - 1
     return item("warn" if now - g["to"] < 3 * logic.DAY else "info", f"It was silent for {g['hours']} hours",
-                f"Nothing was heard from it between {hour(g['from'])} and {hour(g['to'])}, to the nearest hour. In the rest of the week it was heard in {g['share']} % of all hours and was never quiet for more than {logic.plural(ref, 'hour')}.",
+                f"Nothing was heard from it between {hour(g['from'])} and {hour(g['to'])}, to the nearest hour. In the rest of the week it was heard in {g['share']} % of all hours and was never quiet for more than {logic.plural(ref, 'hour')}" + (f", apart from {logic.plural(more, 'shorter silence')}." if more else "."),
                 "Fairly sure", "Other busy relays were heard during those hours, so the listening worked. It cannot tell a relay that was off from one whose radio was stuck.",
                 "If you did not switch it off, look at the power first: a weak battery or a loose plug. Then see below whether its clock is still right.",
                 now=g["hours"], ref=ref, ref_label="its longest other silence", percent=round(100 * g["hours"] / ref), says="far from normal", unit="h")
@@ -293,6 +294,9 @@ class Peers:
 
     def __init__(self, collector):
         self.c, self.rows, self.t = collector, [], 0
+        kept = collector.store.meta("peers")                # so that a restart does not forget proven silences until the relays are read again
+        if kept and time.time() - kept["t"] < logic.DAY:
+            self.rows, self.t = [{**r, "hops": {int(k): v for k, v in r["hops"].items()}} for r in kept["rows"]], kept["t"]
 
     async def follow(self):
         while True:
@@ -300,7 +304,7 @@ class Peers:
                 await self.read()
             except Exception as e:
                 log.warning("comparison relays not read: %s", type(e).__name__)
-            await asyncio.sleep(PEERS_EVERY if self.rows else 60)
+            await asyncio.sleep(PEERS_EVERY if time.time() - self.t < 600 else 60)
 
     async def read(self):
         busy = sorted((n for n in self.c.nodes.values() if n["role"] in WORKING and n.get("country") == "FI" and n["src"] == MAIN and n["status"] == "up"), key=lambda n: -(n.get("relay_count_24h") or 0))[:PEERS]
@@ -312,6 +316,8 @@ class Peers:
             await asyncio.sleep(1)
         if rows:
             self.rows, self.t = rows, time.time()
+            with self.c.store.lock, self.c.store.db:
+                self.c.store.set_meta("peers", {"t": self.t, "rows": rows})
 
     def crowd(self, key):
         """When the others were read, and the hours each of them was heard."""
