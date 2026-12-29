@@ -10,11 +10,27 @@ Is my [MeshCore](https://github.com/meshcore-dev/MeshCore) radio working? A webs
 
 It reads the public data of [CoreScope](https://github.com/Kpa-clawbot/CoreScope) servers in Finland, the other Nordic countries and the Baltics. CoreScope shows what is in the air; this site draws the conclusions, and keeps the history CoreScope does not.
 
-| Start page | A relay's page, on a phone |
+## Highlights
+
+![Map of relays with the links between them: thicker lines carried more packets, dashed arrows work one way only](docs/screenshots/map.png)
+
+**See how messages travel.** Thicker lines carried more packets. A dashed arrow is a link that works one way only.
+
+| | | |
+|---|---|---|
+| ![A relay's page on a phone: it works, and what the numbers say](docs/screenshots/relay-verdict.png) | ![Share of time worked, and the last 7 days hour by hour](docs/screenshots/relay-history.png) | ![Map and list of the relays it talks to](docs/screenshots/relay-links.png) |
+| **Is it working?** The answer first, then what the numbers mean and what to do. | **Has it always worked?** The share of time it worked, and the traffic of each hour. | **Who does it talk to?** Every neighbour, and whether the link works both ways. |
+
+| | |
 |---|---|
-| ![Start page: how many relays work, and what needs a look](docs/screenshots/home.png) | ![Page of one relay: the verdict first, then the reasons](docs/screenshots/relay-phone.png) |
-| **Map** | **Hills in the way** |
-| ![Map of relays with their names and the most used paths](docs/screenshots/map.png) | ![Height profile between two relays](docs/screenshots/ground.png) |
+| ![Start page: how many relays work and where the trouble is](docs/screenshots/home.png) | ![Planner: a pin on the map and the relays that might hear it](docs/screenshots/plan.png) |
+| **The whole country at a glance.** How many relays work, and where the trouble is. | **Plan a relay.** Drop a pin and see which relays might hear it, before you climb a roof. |
+| ![Best known route between two relays, there and back](docs/screenshots/route.png) | ![Height profile between two relays, with trees and buildings](docs/screenshots/ground.png) |
+| **Find a route.** The best known way there and back, ready to set in the MeshCore app. | **Hills, trees or buildings?** The ground between two relays, and what stands in the way. |
+| ![What if: two relays switched off, and the two that lose contact](docs/screenshots/whatif.png) | ![Directions from a relay to its neighbours, and what one wall looks at](docs/screenshots/wall.png) |
+| **What if relays fail?** Switch some off and see who would be cut off. | **Which wall suits it?** The direction to each neighbour, and what a wall faces. |
+
+All pictures were taken on 29 December 2026 and show live data.
 
 ## What it does
 
